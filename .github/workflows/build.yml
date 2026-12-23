@@ -75,33 +75,32 @@ jobs:
           $ErrorActionPreference = "Stop"
           $log = Join-Path $env:GITHUB_WORKSPACE "build-transcript.txt"
           Start-Transcript -Path $log -Force
-          # CommonLib auto-fetches its all-runtime prebuilt on GitHub Actions.
-          # This plugin targets flat SE/AE only, so hide GITHUB_ACTIONS from the
-          # XMake resolver to force a local source build instead.
+          # CommonLib's package resolver checks GITHUB_ACTIONS during both
+          # configuration and target build. Keep it unset for the entire XMake
+          # configure/build sequence so the SE/AE-only plugin builds CommonLib
+          # from source instead of consuming the incompatible all-runtime binary.
           $githubActions = $env:GITHUB_ACTIONS
           Remove-Item Env:GITHUB_ACTIONS -ErrorAction SilentlyContinue
           try {
             xmake f -m releasedbg -a x64 -p windows -y
             if ($LASTEXITCODE -ne 0) { throw "XMake configuration failed with exit code $LASTEXITCODE" }
-          }
-          finally {
-            if ($null -ne $githubActions) { $env:GITHUB_ACTIONS = $githubActions }
-          }
 
-          try {
             xmake build BodyChangeNG
             if ($LASTEXITCODE -ne 0) { throw "BodyChangeNG build failed with exit code $LASTEXITCODE" }
 
             xmake build BodyChangeNGCache
             if ($LASTEXITCODE -ne 0) { throw "BodyChangeNGCache build failed with exit code $LASTEXITCODE" }
 
-            # CommonLib prebuilt is releasedbg; stage its DLL where the packager expects release.
+            # CommonLib's plugin output is releasedbg; stage its DLL where the packager expects release.
             $releaseDll = "build/v1.3.8/windows/x64/release"
             New-Item -ItemType Directory -Path $releaseDll -Force | Out-Null
             Copy-Item "build/v1.3.8/windows/x64/releasedbg/BodyChangeNG.dll" "$releaseDll/BodyChangeNG.dll" -Force
 
             pwsh -NoProfile -File scripts/Package-Release.ps1
             if ($LASTEXITCODE -ne 0) { throw "Release packaging failed with exit code $LASTEXITCODE" }
+          }
+          finally {
+            if ($null -ne $githubActions) { $env:GITHUB_ACTIONS = $githubActions }
           }
           finally {
             Stop-Transcript
