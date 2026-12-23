@@ -23,17 +23,31 @@ permissions:
 jobs:
   build:
     name: Windows x64 Release
-    # Use the current Windows Server 2025 hosted image. The version-specific
-    # windows-2025-vs2026 label began deprecation in December 2026.
     runs-on: windows-2025
     timeout-minutes: 90
 
     steps:
-      - name: Check out source and pinned submodules
+      - name: Check out source without submodules
         uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: false
           fetch-depth: 0
+
+      # The repository's ImGui gitlink points to a commit that is no longer
+      # fetchable from ocornut/imgui (338ca1ad...). Use the matching upstream
+      # release tag v1.92.9b for this build; keep the other pinned submodules.
+      - name: Restore pinned submodules and ImGui release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          git submodule update --init --recursive third_party/CommonLibSSE-NG third_party/pugixml
+          if ($LASTEXITCODE -ne 0) { throw "Pinned CommonLib/pugixml submodule checkout failed" }
+          if (Test-Path "third_party/imgui") {
+            Remove-Item -LiteralPath "third_party/imgui" -Recurse -Force
+          }
+          git clone --depth 1 --branch v1.92.9b https://github.com/ocornut/imgui.git third_party/imgui
+          if ($LASTEXITCODE -ne 0) { throw "ImGui v1.92.9b checkout failed" }
+          git -C third_party/imgui rev-parse HEAD
 
       - name: Set up MSVC x64
         uses: ilammy/msvc-dev-cmd@v1
