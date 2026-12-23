@@ -1370,7 +1370,7 @@ namespace
             return Lower(option) == Lower(target);
         }) ? 1U : 0U;
         PrepareDownwardResizableDropdown(options.size() + savedValueRow + 3U);
-        if (ImGui::BeginCombo(id, preview, ImGuiComboFlags_PopupOnlyDown)) {
+        if (ImGui::BeginCombo(id, preview, ImGuiComboFlags_None)) {
             const auto appearing = ImGui::IsWindowAppearing();
             if (appearing) g_distributionTargetSearch.Build(options, [](const auto& option) { return option; });
             DrawDistributionTargetSearch();
@@ -1437,7 +1437,7 @@ namespace
             savedValue ? savedLabel.c_str() : Text("선택", "Select", "选择");
         auto changed = false;
         PrepareDownwardResizableDropdown(options.size() + (savedValue ? 1U : 0U) + 3U);
-        if (ImGui::BeginCombo(id, preview, ImGuiComboFlags_PopupOnlyDown)) {
+        if (ImGui::BeginCombo(id, preview, ImGuiComboFlags_None)) {
             const auto appearing = ImGui::IsWindowAppearing();
             if (appearing) g_distributionTargetSearch.Build(options, [](const auto& option) {
                 return option.display + " " + option.editorID + " " + option.plugin +
