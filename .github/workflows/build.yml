@@ -75,18 +75,17 @@ jobs:
           $ErrorActionPreference = "Stop"
           $log = Join-Path $env:GITHUB_WORKSPACE "build-transcript.txt"
           Start-Transcript -Path $log -Force
-          # The pinned CommonLib release bundle is built for SE+AE+VR and cannot
-          # be used by this SE/AE-flat-only plugin. Temporarily dirty its tracked
-          # build script so CommonLib's resolver selects a source build instead.
-          $commonLibXmake = "third_party/CommonLibSSE-NG/xmake.lua"
-          Add-Content -LiteralPath $commonLibXmake -Value "`n-- CI: force SE/AE source build"
+          # CommonLib auto-fetches its all-runtime prebuilt on GitHub Actions.
+          # This plugin targets flat SE/AE only, so hide GITHUB_ACTIONS from the
+          # XMake resolver to force a local source build instead.
+          $githubActions = $env:GITHUB_ACTIONS
+          Remove-Item Env:GITHUB_ACTIONS -ErrorAction SilentlyContinue
           try {
             xmake f -m releasedbg -a x64 -p windows -y
             if ($LASTEXITCODE -ne 0) { throw "XMake configuration failed with exit code $LASTEXITCODE" }
           }
           finally {
-            git -C third_party/CommonLibSSE-NG checkout -- xmake.lua
-            if ($LASTEXITCODE -ne 0) { throw "Could not restore CommonLib xmake.lua after configuration" }
+            if ($null -ne $githubActions) { $env:GITHUB_ACTIONS = $githubActions }
           }
 
           try {
