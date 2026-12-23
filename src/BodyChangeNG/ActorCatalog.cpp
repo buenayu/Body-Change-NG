@@ -66,8 +66,9 @@ namespace
     {
         const auto* pickData = RE::CrosshairPickData::GetSingleton();
         if (!pickData) return nullptr;
-        RE::ObjectRefHandle handle;
-        handle = pickData->targetActor; // EXCLUSIVE_SKYRIM_FLAT only
+        // This build enables the flat and VR runtimes together, so CommonLib
+        // exposes targetActor as one handle per VR device. Skyrim AE uses slot 0.
+        const RE::ObjectRefHandle handle = pickData->targetActor[0];
         const auto reference = handle.get();
         return reference ? reference->As<RE::Actor>() : nullptr;
     }
