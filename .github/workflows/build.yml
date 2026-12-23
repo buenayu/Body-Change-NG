@@ -75,35 +75,44 @@ jobs:
           $ErrorActionPreference = "Stop"
           $log = Join-Path $env:GITHUB_WORKSPACE "build-transcript.txt"
           Start-Transcript -Path $log -Force
-          # CommonLib's package resolver checks GITHUB_ACTIONS during both
-          # configuration and target build. Keep it unset for the entire XMake
-          # configure/build sequence so the SE/AE-only plugin builds CommonLib
-          # from source instead of consuming the incompatible all-runtime binary.
+          # The pinned CommonLib checkout contains an all-runtime prebuilt
+          # library at lib/commonlibsse-ng.lib. Its resolver prefers that file
+          # before checking CI flags, so remove only that incompatible binary.
+          # With GITHUB_ACTIONS hidden, the resolver cannot auto-download it;
+          # CommonLib will therefore compile from its SE/AE source configuration.
+          $prebuiltLib = "third_party/CommonLibSSE-NG/lib/commonlibsse-ng.lib"
+          if (Test-Path $prebuiltLib) {
+            Remove-Item -LiteralPath $prebuiltLib -Force
+          }
+          if (Test-Path $prebuiltLib) { throw "Incompatible CommonLib prebuilt library is still present" }
+
           $githubActions = $env:GITHUB_ACTIONS
           Remove-Item Env:GITHUB_ACTIONS -ErrorAction SilentlyContinue
           try {
-            xmake f -m releasedbg -a x64 -p windows -y
-            if ($LASTEXITCODE -ne 0) { throw "XMake configuration failed with exit code $LASTEXITCODE" }
+            try {
+              xmake f -m releasedbg -a x64 -p windows -y
+              if ($LASTEXITCODE -ne 0) { throw "XMake configuration failed with exit code $LASTEXITCODE" }
 
-            xmake build BodyChangeNG
-            if ($LASTEXITCODE -ne 0) { throw "BodyChangeNG build failed with exit code $LASTEXITCODE" }
+              xmake build BodyChangeNG
+              if ($LASTEXITCODE -ne 0) { throw "BodyChangeNG build failed with exit code $LASTEXITCODE" }
 
-            xmake build BodyChangeNGCache
-            if ($LASTEXITCODE -ne 0) { throw "BodyChangeNGCache build failed with exit code $LASTEXITCODE" }
+              xmake build BodyChangeNGCache
+              if ($LASTEXITCODE -ne 0) { throw "BodyChangeNGCache build failed with exit code $LASTEXITCODE" }
 
-            # CommonLib's plugin output is releasedbg; stage its DLL where the packager expects release.
-            $releaseDll = "build/v1.3.8/windows/x64/release"
-            New-Item -ItemType Directory -Path $releaseDll -Force | Out-Null
-            Copy-Item "build/v1.3.8/windows/x64/releasedbg/BodyChangeNG.dll" "$releaseDll/BodyChangeNG.dll" -Force
+              # CommonLib's plugin output is releasedbg; stage its DLL where the packager expects release.
+              $releaseDll = "build/v1.3.8/windows/x64/release"
+              New-Item -ItemType Directory -Path $releaseDll -Force | Out-Null
+              Copy-Item "build/v1.3.8/windows/x64/releasedbg/BodyChangeNG.dll" "$releaseDll/BodyChangeNG.dll" -Force
 
-            pwsh -NoProfile -File scripts/Package-Release.ps1
-            if ($LASTEXITCODE -ne 0) { throw "Release packaging failed with exit code $LASTEXITCODE" }
+              pwsh -NoProfile -File scripts/Package-Release.ps1
+              if ($LASTEXITCODE -ne 0) { throw "Release packaging failed with exit code $LASTEXITCODE" }
+            }
+            finally {
+              Stop-Transcript
+            }
           }
           finally {
             if ($null -ne $githubActions) { $env:GITHUB_ACTIONS = $githubActions }
-          }
-          finally {
-            Stop-Transcript
           }
 
       - name: Upload DLL, release archives, and build log
