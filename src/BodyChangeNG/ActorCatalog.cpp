@@ -68,7 +68,7 @@ namespace
         if (!pickData) return nullptr;
         // This build enables the flat and VR runtimes together, so CommonLib
         // exposes targetActor as one handle per VR device. Skyrim AE uses slot 0.
-        const RE::ObjectRefHandle handle = pickData->targetActor[0];
+        const RE::ObjectRefHandle handle = pickData->targetActor;
         const auto reference = handle.get();
         return reference ? reference->As<RE::Actor>() : nullptr;
     }
