@@ -1,0 +1,91 @@
+name: Build Body Change NG
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "tools/**"
+      - "third_party/**"
+      - "package/**"
+      - "scripts/Package-Release.ps1"
+      - "xmake.lua"
+      - "xmake-requires.lock"
+      - ".gitmodules"
+      - ".github/workflows/build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Windows x64 Release
+    # VS 2026 is selected to match the project's v1.3.8 release verification.
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out source and pinned submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up MSVC x64
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Set up pinned XMake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: "3.1.0"
+
+      - name: Verify build environment
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          xmake --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git submodule status
+
+      - name: Configure, build DLL and cache utility, and package release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $log = Join-Path $env:GITHUB_WORKSPACE "build-transcript.txt"
+          Start-Transcript -Path $log -Force
+          try {
+            xmake f -m release -a x64 -p windows -y
+            if ($LASTEXITCODE -ne 0) { throw "XMake configuration failed with exit code $LASTEXITCODE" }
+
+            xmake build BodyChangeNG -y
+            if ($LASTEXITCODE -ne 0) { throw "BodyChangeNG build failed with exit code $LASTEXITCODE" }
+
+            xmake build BodyChangeNGCache -y
+            if ($LASTEXITCODE -ne 0) { throw "BodyChangeNGCache build failed with exit code $LASTEXITCODE" }
+
+            pwsh -NoProfile -File scripts/Package-Release.ps1
+            if ($LASTEXITCODE -ne 0) { throw "Release packaging failed with exit code $LASTEXITCODE" }
+          }
+          finally {
+            Stop-Transcript
+          }
+
+      - name: Upload DLL, release archives, and build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Body-Change-NG-build-${{ github.run_number }}
+          path: |
+            build/v1.3.8/windows/x64/release/BodyChangeNG.dll
+            build/v1.3.8/tools/BodyChangeNGCache.exe
+            build-transcript.txt
+            release/*
+          if-no-files-found: warn
+          retention-days: 7
