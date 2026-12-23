@@ -79,10 +79,10 @@ jobs:
             xmake f -m releasedbg -a x64 -p windows -y
             if ($LASTEXITCODE -ne 0) { throw "XMake configuration failed with exit code $LASTEXITCODE" }
 
-            xmake build BodyChangeNG -y
+            xmake build BodyChangeNG
             if ($LASTEXITCODE -ne 0) { throw "BodyChangeNG build failed with exit code $LASTEXITCODE" }
 
-            xmake build BodyChangeNGCache -y
+            xmake build BodyChangeNGCache
             if ($LASTEXITCODE -ne 0) { throw "BodyChangeNGCache build failed with exit code $LASTEXITCODE" }
 
             # CommonLib prebuilt is releasedbg; stage its DLL where the packager expects release.
