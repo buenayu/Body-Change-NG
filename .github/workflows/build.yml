@@ -76,7 +76,7 @@ jobs:
           $log = Join-Path $env:GITHUB_WORKSPACE "build-transcript.txt"
           Start-Transcript -Path $log -Force
           try {
-            xmake f -m release -a x64 -p windows -y
+            xmake f -m releasedbg -a x64 -p windows -y
             if ($LASTEXITCODE -ne 0) { throw "XMake configuration failed with exit code $LASTEXITCODE" }
 
             xmake build BodyChangeNG -y
@@ -84,6 +84,11 @@ jobs:
 
             xmake build BodyChangeNGCache -y
             if ($LASTEXITCODE -ne 0) { throw "BodyChangeNGCache build failed with exit code $LASTEXITCODE" }
+
+            # CommonLib prebuilt is releasedbg; stage its DLL where the packager expects release.
+            $releaseDll = "build/v1.3.8/windows/x64/release"
+            New-Item -ItemType Directory -Path $releaseDll -Force | Out-Null
+            Copy-Item "build/v1.3.8/windows/x64/releasedbg/BodyChangeNG.dll" "$releaseDll/BodyChangeNG.dll" -Force
 
             pwsh -NoProfile -File scripts/Package-Release.ps1
             if ($LASTEXITCODE -ne 0) { throw "Release packaging failed with exit code $LASTEXITCODE" }
