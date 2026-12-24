@@ -192,14 +192,19 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse)
     [[maybe_unused]] const auto overlayBridge = bcn::overlay::InitializeCatalogBridge();
 
     const auto textInputFilterInstalled = bcn::text_input::Install();
-    bcn::frame_tasks::SetAvailable(textInputFilterInstalled);
+    // The game-task queue is independent of the optional text-focus hook.
+    // Skyrim 1.7.104 has no verified text-input hook, but SKSE still exposes
+    // its task interface and preset application must remain available.
+    const auto taskInterfaceAvailable = SKSE::GetTaskInterface() != nullptr;
+    bcn::frame_tasks::SetAvailable(taskInterfaceAvailable);
     const auto rendererHookInstalled = bcn::native_ui::InstallRendererHook();
     if (auto* messaging = SKSE::GetMessagingInterface()) {
         messaging->RegisterListener(OnSkseMessage);
     }
-    SKSE::log::info("Body Change NG {} loaded; native UI renderer hook {}; text-focus input filter {}",
+    SKSE::log::info("Body Change NG {} loaded; native UI renderer hook {}; text-focus input filter {}; SKSE task interface {}",
         BODY_CHANGE_NG_VERSION,
         rendererHookInstalled ? "installed" : "unavailable for this runtime",
-        textInputFilterInstalled ? "installed" : "unavailable for this runtime");
+        textInputFilterInstalled ? "installed" : "unavailable for this runtime",
+        taskInterfaceAvailable ? "available" : "unavailable");
     return true;
 }
