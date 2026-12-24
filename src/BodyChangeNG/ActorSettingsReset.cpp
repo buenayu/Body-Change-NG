@@ -72,6 +72,8 @@ namespace bcn::actor_settings_reset
         const auto tint = player_tint::SnapshotPersistedState();
         if (tint.pack || !tint.layers.empty() || !tint.backups.empty()) return false;
 
+        if (auto* player = RE::PlayerCharacter::GetSingleton();
+            player && overlay::HasActivePreview(player)) return false;
         for (const auto& state : ActorRegistry::Get().SnapshotAll()) {
             const auto& skin = state.skin;
             if (skin.selection.manual || skin.selection.useDefault || !skin.selection.selectedId.empty() ||
