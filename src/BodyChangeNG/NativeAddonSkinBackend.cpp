@@ -431,6 +431,10 @@ namespace bcn::native_addon
         const auto state = g_selections.Get(actor);
         return state && state->channel == channel;
     }
+    bool HasAnyBaseline()
+    {
+        return !g_baselines.Empty();
+    }
     std::string SourceDiffuseTexture(std::uint32_t actor, Channel channel,
         std::uint32_t armor, std::uint32_t addon, const RE::BSGeometry& geometry)
     {
