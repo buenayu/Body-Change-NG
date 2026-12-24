@@ -101,6 +101,11 @@ jobs:
               xmake build BodyChangeNGCache
               if ($LASTEXITCODE -ne 0) { throw "BodyChangeNGCache build failed with exit code $LASTEXITCODE" }
 
+              # XMake may refresh the dependency lock during resolution. Keep the
+              # committed lockfile as the source-release input; do not package CI-local rewrites.
+              git restore -- xmake-requires.lock
+              if ($LASTEXITCODE -ne 0) { throw "Could not restore committed dependency lockfile" }
+
               # CommonLib's plugin output is releasedbg; stage its DLL where the packager expects release.
               $releaseDll = "build/v1.3.8/windows/x64/release"
               New-Item -ItemType Directory -Path $releaseDll -Force | Out-Null
