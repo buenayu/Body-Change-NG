@@ -23,26 +23,34 @@ namespace
 
         bcn::ActorRegistry::Get().ResetSelectionsToDefaults(actor);
         bcn::overlay::DiscardPreviewsForReset(actor);
-        if (bcn::racemenu::IsReady()) {
-            bcn::racemenu::QueueClearBodyChangeMorphs(actor, ownedMorphsOnly);
-        }
-        (void)bcn::skin_application::QueueClear(actor, bcn::skin_transaction::Mode::commit, resetSharedBase);
+        bool accepted = bcn::racemenu::QueueClearBodyChangeMorphs(actor, ownedMorphsOnly);
+        accepted = (bcn::skin_application::QueueClear(actor,
+            bcn::skin_transaction::Mode::commit, resetSharedBase) ==
+            bcn::skin_application::ApplyResult::queued) && accepted;
 
         if (const auto* base = actor->GetActorBase();
             base && base->GetSex() == RE::SEX::kFemale) {
-            (void)bcn::skin_application::QueueClearFutanari(actor,
-                bcn::skin_application::FutanariSelectionMode::restore);
+            accepted = (bcn::skin_application::QueueClearFutanari(actor,
+                bcn::skin_application::FutanariSelectionMode::restore) ==
+                bcn::skin_application::ApplyResult::queued) && accepted;
         }
 
-        // Remove exact owned nodes; keep pending ownership if an interface is unavailable.
+        // Every area must accept its reset task. The verifier separately checks
+        // whether the deferred native overlay removals actually completed.
         for (const auto area : bcn::overlay::kAreas) {
-            (void)bcn::overlay::QueueReset(actor, area);
+            accepted = (bcn::overlay::QueueReset(actor, area) ==
+                bcn::overlay::ApplyResult::queued) && accepted;
         }
         if (includeTint && actor->IsPlayerRef()) {
-            (void)bcn::player_tint::QueueRestoreAll(true);
+            const auto tint = bcn::player_tint::SnapshotPersistedState();
+            if (tint.pack || !tint.layers.empty() || !tint.backups.empty()) {
+                accepted = (bcn::player_tint::QueueRestoreAll(true) ==
+                    bcn::player_tint::ApplyResult::queued) && accepted;
+            }
         }
-        // Accepted is persisted Default intent, not a claim that unloaded 3D changed.
-        return { .actors = 1U, .accepted = true };
+        // Queue acceptance is only an admission result; Verify still checks
+        // each backend's live state before cleanup can become ready.
+        return { .actors = 1U, .accepted = accepted };
     }
 }
 
@@ -70,20 +78,25 @@ namespace bcn::actor_settings_reset
             actorIds.insert(player->GetFormID());
         }
 
-        Result result;
+        Result result{ .accepted = true };
         for (const auto actorId : actorIds) {
             auto* actor = RE::TESForm::LookupByID<RE::Actor>(actorId);
-            if (!actor) continue;
+            if (!actor) {
+                result.accepted = false;
+                continue;
+            }
             const auto queued = QueueActorReset(actor, true, ownedMorphsOnly, true);
             result.actors += queued.actors;
-            result.accepted = result.accepted || queued.accepted;
+            // A batch is accepted only when every actor's required reset work
+            // was admitted. One successful actor must not mask another failure.
+            result.accepted = queued.accepted && result.accepted;
         }
 
         // RaceMenu may still contain an owned morph key from an older save
         // schema even when that actor no longer has an ASTR registry record.
-        result.accepted = racemenu::QueueClearAllBodyChangeMorphs({ actorIds.begin(), actorIds.end() }, ownedMorphsOnly) || result.accepted;
-        ActorRegistry::Get().ResetAllSelectionsToDefaults();
-        result.accepted = result.accepted || !saved.empty();
+        const auto allMorphsQueued = racemenu::QueueClearAllBodyChangeMorphs(
+            { actorIds.begin(), actorIds.end() }, ownedMorphsOnly);
+        result.accepted = allMorphsQueued && result.accepted;
         return result;
     }
 }
