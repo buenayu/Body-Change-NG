@@ -44,7 +44,12 @@ namespace
             if (job->actor) ++actorJobs;
             // RaceMenu owns the player's rebuilding geometry. Its close
             // handler restores desired selections; never mutate it mid-edit.
-            if (editingPlayer && job->actor == editingPlayer) continue;
+            if (editingPlayer && job->actor == editingPlayer) {
+                SKSE::log::warn("BCNG-DIAG task deferred: player actor {:08X} is editing RaceMenu", job->actor);
+                continue;
+            }
+            SKSE::log::info("BCNG-DIAG task executing: actor={:08X} channel={} epoch={}",
+                job->actor, job->channel, epoch);
             auto previous = std::exchange(g_lease, job->lease);
             const auto previousPump = std::exchange(g_inPump, true);
             const auto previousUrgent = std::exchange(g_urgent, job->urgent);
@@ -78,9 +83,15 @@ namespace bcn::frame_tasks
         if (!g_available) return false;
         const auto rawChannel = appearance::ChannelValue(channel);
         const auto directInteraction = !g_inPump && appearance::IsInteractiveChannel(channel);
-        return g_queue.Submit(actor, rawChannel, std::move(work), delay,
+        const auto queued = g_queue.Submit(actor, rawChannel, std::move(work), delay,
             urgent || g_urgent || directInteraction,
             interactive || g_interactive || directInteraction);
+        if (channel == appearance::WorkChannel::bodyPreview ||
+            channel == appearance::WorkChannel::bodyCommit) {
+            SKSE::log::info("BCNG-DIAG task queued: actor={:08X} channel={} accepted={} pending={}",
+                actor, rawChannel, queued, g_queue.Pending());
+        }
+        return queued;
     }
     bool QueueRestoration(std::uint32_t actor, std::function<void()> work, std::uint32_t delay,
         const appearance::WorkChannel channel)
@@ -115,6 +126,7 @@ namespace bcn::frame_tasks
             epoch = g_queue.Epoch();
             g_scheduled = true;
         }
+        SKSE::log::info("BCNG-DIAG pump scheduled: epoch={} pending={}", epoch, g_queue.Pending());
         // Input handling itself does not touch actor geometry or pause state.
         tasks->AddTask([epoch] { Pump(epoch); });
     }
