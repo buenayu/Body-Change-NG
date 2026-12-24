@@ -1,4 +1,5 @@
 #include "BodyChangeNG/NativeImGuiHost.h"
+#include "BodyChangeNG/FrameTasks.h"
 
 #include "BodyChangeNG/RuntimeLayout.h"
 #include "BodyChangeNG/Settings.h"
@@ -674,6 +675,10 @@ namespace
             g_activateThisFrame = g_activateRequested.exchange(false);
             g_cancelThisFrame = g_cancelRequested.exchange(false);
             if (g_renderCallback) g_renderCallback();
+            // UI actions enqueue appearance work during the render callback.
+            // Pump after the callback on every menu frame, rather than relying
+            // on another physical input event to advance the game-task queue.
+            bcn::frame_tasks::OnInputTick();
             g_activateThisFrame = false;
             g_cancelThisFrame = false;
             // Match SFS: synchronize immediately after the text widget has
