@@ -1314,10 +1314,6 @@ namespace bcn::racemenu
         if (!bcn::frame_tasks::Active() || !IsReady()) return false;
         const auto* tasks = SKSE::GetTaskInterface();
         if (!tasks) return false;
-        {
-            std::scoped_lock lock(g_selectionLock);
-            g_currentPresetIds.clear();
-        }
         [[maybe_unused]] const auto previousActor = CancelPreviewTracking();
         const auto session = bcn::ActorRegistry::Get().SessionGeneration();
         const auto resetCutoff = g_nextApplyGeneration.load(std::memory_order_relaxed);
@@ -1326,6 +1322,10 @@ namespace bcn::racemenu
             if (bcn::ActorRegistry::Get().SessionGeneration() != session) return;
             auto* bodyMorph = Interface();
             if (!bodyMorph) return;
+            {
+                std::scoped_lock lock(g_selectionLock);
+                g_currentPresetIds.clear();
+            }
             MorphActorCollector collector;
             bodyMorph->VisitActors(collector);
             std::ranges::sort(collector.actorFormIDs);
