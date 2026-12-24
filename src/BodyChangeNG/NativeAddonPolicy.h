@@ -135,6 +135,11 @@ namespace bcn::native_addon
                 return item.first.actor == actor;
             });
         }
+        [[nodiscard]] bool Empty() const
+        {
+            std::scoped_lock lock(mutex_);
+            return values_.empty();
+        }
         void Reset()
         {
             std::scoped_lock lock(mutex_);
