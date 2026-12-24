@@ -652,16 +652,25 @@ namespace bcn::skin_application
         if (mode == FutanariSelectionMode::manual) {
             ActorRegistry::Get().SetManualFutanariSkin(actor, {}, true);
         }
-        native_addon::Clear(actor->GetFormID());
         const auto generation = BeginFutanariChange(actor->GetFormID());
-        skin_session::ClearAddonReconciled(actor->GetFormID(),
-            skin_session::AddonTextureChannel::futanari);
-        if (!actor->Is3DLoaded()) return ApplyResult::queued;
+        if (!actor->Is3DLoaded()) {
+            // No live geometry can hold the private TXST while the actor is
+            // detached. Keep the baseline snapshot for the next native rebuild.
+            native_addon::Clear(actor->GetFormID());
+            skin_session::ClearAddonReconciled(actor->GetFormID(),
+                skin_session::AddonTextureChannel::futanari);
+            return ApplyResult::queued;
+        }
         if (!SKSE::GetTaskInterface()) return ApplyResult::noTaskInterface;
         const auto handle = actor->GetHandle();
-        frame_tasks::Queue(actor->GetFormID(), [handle, generation] {
-            RestoreAddonNativeNow(handle, generation, true);
-        }, 1U, appearance::WorkChannel::futanariSkinApply);
+        if (!frame_tasks::Queue(actor->GetFormID(), [handle, generation] {
+                RestoreAddonNativeNow(handle, generation, true);
+            }, 1U, appearance::WorkChannel::futanariSkinApply)) {
+            return ApplyResult::noTaskInterface;
+        }
+        native_addon::Clear(actor->GetFormID());
+        skin_session::ClearAddonReconciled(actor->GetFormID(),
+            skin_session::AddonTextureChannel::futanari);
         return ApplyResult::queued;
     }
 
