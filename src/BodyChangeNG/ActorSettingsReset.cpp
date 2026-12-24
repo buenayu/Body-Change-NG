@@ -1,6 +1,8 @@
 #include "BodyChangeNG/ActorSettingsReset.h"
 
 #include "BodyChangeNG/ActorRegistry.h"
+#include "BodyChangeNG/NativeAddonSkinBackend.h"
+#include "BodyChangeNG/NativeSkinBackend.h"
 #include "BodyChangeNG/FrameTasks.h"
 #include "BodyChangeNG/FaceSkinOverrides.h"
 #include "BodyChangeNG/RuntimeCompatibility.h"
@@ -56,6 +58,39 @@ namespace
 
 namespace bcn::actor_settings_reset
 {
+    bool CanRunBodyMorphOnlyRemoval()
+    {
+        if (!frame_tasks::Active() || !SKSE::GetTaskInterface() || !racemenu::IsReady() ||
+            runtime::ResolveGameBranch(REL::Module::get().version()) != runtime::GameBranch::unsupported) {
+            return false;
+        }
+        // On an unsupported game branch, do not attempt to guess layouts for
+        // skin, overlay, tint, face or addon restoration. The narrow fallback is
+        // admitted only when those systems have no saved or live BCNG state.
+        if (!face_skin::SnapshotBaselines().empty() || native_addon::HasAnyBaseline() ||
+            !native_skin::PrivateTexturesRestored()) return false;
+        const auto tint = player_tint::SnapshotPersistedState();
+        if (tint.pack || !tint.layers.empty() || !tint.backups.empty()) return false;
+
+        for (const auto& state : ActorRegistry::Get().SnapshotAll()) {
+            const auto& skin = state.skin;
+            if (skin.selection.manual || skin.selection.useDefault || !skin.selection.selectedId.empty() ||
+                skin.application.applied || skin.application.appliedDefault ||
+                !skin.application.appliedId.empty() || skin.application.signature != 0U) return false;
+            if (state.futanari.manual || state.futanari.useDefault ||
+                !state.futanari.selectedSkinId.empty()) return false;
+            if (std::ranges::any_of(state.overlay.areas, [](const auto& area) {
+                    return area.manual || area.useDefault || !area.items.empty();
+                })) return false;
+
+            auto* actor = RE::TESForm::LookupByID<RE::Actor>(state.actorFormID);
+            if (!actor || overlay::HasActivePreview(actor) || native_skin::HasTrackedSelection(actor) ||
+                native_addon::HasSelection(state.actorFormID, native_addon::Channel::maleGenitals) ||
+                native_addon::HasSelection(state.actorFormID, native_addon::Channel::futanari)) return false;
+        }
+        return true;
+    }
+
     Result QueueActor(RE::Actor* actor)
     {
         return QueueActorReset(actor, true);
@@ -63,9 +98,34 @@ namespace bcn::actor_settings_reset
 
     Result QueueAll(const bool ownedMorphsOnly)
     {
-        if (!frame_tasks::Active() || !SKSE::GetTaskInterface() ||
-            runtime::ResolveGameBranch(REL::Module::get().version()) ==
-                runtime::GameBranch::unsupported) return {};
+        if (!frame_tasks::Active() || !SKSE::GetTaskInterface()) return {};
+        if (runtime::ResolveGameBranch(REL::Module::get().version()) ==
+            runtime::GameBranch::unsupported) {
+            if (!CanRunBodyMorphOnlyRemoval()) return {};
+            std::unordered_set<RE::FormID> bodyActors;
+            const auto savedBodyStates = ActorRegistry::Get().SnapshotAll();
+            for (const auto& state : savedBodyStates) {
+                if (state.actorFormID != 0U) bodyActors.insert(state.actorFormID);
+            }
+            if (auto* player = RE::PlayerCharacter::GetSingleton()) {
+                bodyActors.insert(player->GetFormID());
+            }
+            Result bodyResult{ .accepted = true };
+            for (const auto actorId : bodyActors) {
+                auto* actor = RE::TESForm::LookupByID<RE::Actor>(actorId);
+                if (!actor) {
+                    bodyResult.accepted = false;
+                    continue;
+                }
+                const auto queued = racemenu::QueueClearBodyChangeMorphs(actor, ownedMorphsOnly);
+                ++bodyResult.actors;
+                bodyResult.accepted = queued && bodyResult.accepted;
+            }
+            const auto allMorphsQueued = racemenu::QueueClearAllBodyChangeMorphs(
+                { bodyActors.begin(), bodyActors.end() }, ownedMorphsOnly);
+            bodyResult.accepted = allMorphsQueued && bodyResult.accepted;
+            return bodyResult;
+        }
         std::unordered_set<RE::FormID> actorIds;
         const auto saved = ActorRegistry::Get().SnapshotAll();
         actorIds.reserve(saved.size() + 1U);
