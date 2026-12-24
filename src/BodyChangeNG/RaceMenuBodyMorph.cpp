@@ -609,7 +609,7 @@ namespace bcn::racemenu
         const auto version = bodyMorph->GetVersion();
         const auto runtimeVersion = REL::Module::get().version();
         const auto branch = bcn::runtime::ResolveGameBranch(runtimeVersion);
-        const auto abi = bcn::racemenu_compat::ResolveBodyMorphAbi(version, branch);
+        const auto abi = bcn::racemenu_compat::ResolveBodyMorphAbi(version, branch, runtimeVersion);
         if (abi == bcn::racemenu_compat::BodyMorphAbi::unsupported) {
             SKSE::log::warn(
                 "Body Change NG rejected RaceMenu BodyMorph interface version {} on runtime {} ({})",
