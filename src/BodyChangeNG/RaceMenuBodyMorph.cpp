@@ -303,22 +303,32 @@ namespace
         return previous;
     }
 
-    void LogBodyTriDiagnostics(RE::Actor* actor)
+    void LogBodyTriDiagnosticsForRoot(RE::Actor* actor, RE::NiAVObject* root, const char* view)
     {
-        auto* root = actor ? actor->Get3D(false) : nullptr;
         if (!root) {
-            SKSE::log::warn("BCNG-DIAG BODYTRI scan skipped: actor={} loaded3D={}",
-                actor != nullptr, actor && actor->Is3DLoaded());
+            SKSE::log::info("BCNG-DIAG body scene: actor={:08X} view={} root=null loaded3D={}",
+                actor ? actor->GetFormID() : 0U, view, actor && actor->Is3DLoaded());
             return;
         }
         std::size_t visited{};
         std::size_t tagged{};
+        std::size_t geometries{};
         std::size_t opened{};
         std::unordered_set<std::string> paths;
         const RE::BSFixedString tag("BODYTRI");
         RE::BSVisit::TraverseScenegraphObjects(root, [&](RE::NiAVObject* object) {
             if (++visited > 4096U) return RE::BSVisit::BSVisitControl::kStop;
             if (!object) return RE::BSVisit::BSVisitControl::kContinue;
+            if (auto* geometry = object->AsGeometry()) {
+                ++geometries;
+                if (geometries <= 32U) {
+                    auto* shader = geometry->GetGeometryRuntimeData().shaderProperty.get();
+                    auto* texture = shader ? shader->GetBaseTexture() : nullptr;
+                    SKSE::log::info("BCNG-DIAG body geometry: view={} name='{}' texture='{}'",
+                        view, object->name.c_str(),
+                        texture && !texture->name.empty() ? texture->name.c_str() : "");
+                }
+            }
             const auto* extra = netimmerse_cast<RE::NiStringExtraData*>(object->GetExtraData(tag));
             if (!extra || !extra->value || !extra->value[0]) return RE::BSVisit::BSVisitControl::kContinue;
             ++tagged;
@@ -330,12 +340,35 @@ namespace
             RE::BSResourceNiBinaryStream stream(path);
             const bool available = stream.good();
             if (available) ++opened;
-            SKSE::log::info("BCNG-DIAG BODYTRI asset: node='{}' path='{}' stream-open={}",
-                object->name.c_str(), path, available);
+            SKSE::log::info("BCNG-DIAG BODYTRI asset: view={} node='{}' path='{}' stream-open={}",
+                view, object->name.c_str(), path, available);
             return RE::BSVisit::BSVisitControl::kContinue;
         });
-        SKSE::log::info("BCNG-DIAG BODYTRI scan: actor={:08X} visited={} tagged-nodes={} unique-paths={} opened-paths={}",
-            actor->GetFormID(), visited, tagged, paths.size(), opened);
+        SKSE::log::info("BCNG-DIAG BODYTRI scan: actor={:08X} view={} root='{}' visited={} geometries={} tagged-nodes={} unique-paths={} opened-paths={}",
+            actor ? actor->GetFormID() : 0U, view, root->name.c_str(),
+            visited, geometries, tagged, paths.size(), opened);
+    }
+
+    void LogBodyTriDiagnostics(RE::Actor* actor)
+    {
+        if (!actor) return;
+        auto* skin = actor->GetSkin();
+        const auto sexIndex = actor->GetActorBase() && actor->GetActorBase()->GetSex() == RE::SEX::kFemale ? 1U : 0U;
+        SKSE::log::info("BCNG-DIAG skin armor: actor={:08X} skin-form={:08X} addons={} sex-index={}",
+            actor->GetFormID(), skin ? skin->GetFormID() : 0U,
+            skin ? skin->armorAddons.size() : 0U, sexIndex);
+        if (skin) {
+            std::size_t addonIndex{};
+            for (const auto* addon : skin->armorAddons) {
+                if (!addon) continue;
+                const auto* model = addon->bipedModels[sexIndex].GetModel();
+                SKSE::log::info("BCNG-DIAG skin addon: index={} form={:08X} slots={:08X} model='{}'",
+                    addonIndex++, addon->GetFormID(), addon->GetSlotMask().underlying(),
+                    model ? model : "");
+            }
+        }
+        LogBodyTriDiagnosticsForRoot(actor, actor->Get3D(false), "third-person");
+        LogBodyTriDiagnosticsForRoot(actor, actor->Get3D(true), "first-person");
     }
 
     void ApplyVisibleMorphs(skee::IBodyMorphInterface&, RE::Actor* actor,
