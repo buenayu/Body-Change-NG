@@ -17,7 +17,7 @@ namespace
 {
     [[nodiscard]] bcn::actor_settings_reset::Result QueueActorReset(
         RE::Actor* actor, const bool includeTint, const bool ownedMorphsOnly = false,
-        const bool resetSharedBase = false)
+        const bool resetSharedBase = false, const bool deferSelectionCommit = false)
     {
         if (!actor || !actor->GetActorBase() || !bcn::frame_tasks::Active() ||
             !SKSE::GetTaskInterface() || bcn::runtime::ResolveGameBranch(REL::Module::get().version()) ==
@@ -25,8 +25,10 @@ namespace
 
         const auto beforeReset = bcn::ActorRegistry::Get().Snapshot(actor);
         const auto hadOverlayPreview = bcn::overlay::HasActivePreview(actor);
-        bcn::ActorRegistry::Get().ResetSelectionsToDefaults(actor);
-        bcn::overlay::DiscardPreviewsForReset(actor);
+        // Keep the original selection and ownership evidence intact while
+        // individual backend tasks are being admitted. QueueReset reads the
+        // committed Default sentinel when its callback runs, so the registry
+        // can be committed after every required enqueue has succeeded.
         bool accepted = bcn::racemenu::QueueClearBodyChangeMorphs(actor, ownedMorphsOnly);
         accepted = (bcn::skin_application::QueueClear(actor,
             bcn::skin_transaction::Mode::commit, resetSharedBase) ==
@@ -55,6 +57,13 @@ namespace
                 accepted = (bcn::player_tint::QueueRestoreAll(true) ==
                     bcn::player_tint::ApplyResult::queued) && accepted;
             }
+        }
+        // Do not discard the recovery record if any required queue rejected
+        // its task. Already-admitted callbacks may run, but retained selections
+        // make a later retry safe and keep verification fail-closed.
+        if (accepted && !deferSelectionCommit) {
+            ActorRegistry::Get().ResetSelectionsToDefaults(actor);
+            overlay::DiscardPreviewsForReset(actor);
         }
         // Queue acceptance is only an admission result; Verify still checks
         // each backend's live state before cleanup can become ready.
@@ -147,13 +156,16 @@ namespace bcn::actor_settings_reset
         }
 
         Result result{ .accepted = true };
+        std::vector<RE::Actor*> actorsToCommit;
+        actorsToCommit.reserve(actorIds.size());
         for (const auto actorId : actorIds) {
             auto* actor = RE::TESForm::LookupByID<RE::Actor>(actorId);
             if (!actor) {
                 result.accepted = false;
                 continue;
             }
-            const auto queued = QueueActorReset(actor, true, ownedMorphsOnly, true);
+            const auto queued = QueueActorReset(actor, true, ownedMorphsOnly, true, true);
+            if (queued.accepted) actorsToCommit.push_back(actor);
             result.actors += queued.actors;
             // A batch is accepted only when every actor's required reset work
             // was admitted. One successful actor must not mask another failure.
@@ -165,6 +177,14 @@ namespace bcn::actor_settings_reset
         const auto allMorphsQueued = racemenu::QueueClearAllBodyChangeMorphs(
             { actorIds.begin(), actorIds.end() }, ownedMorphsOnly);
         result.accepted = allMorphsQueued && result.accepted;
+        if (result.accepted) {
+            // Batch commit: every actor task and the global RaceMenu morph
+            // sweep must be admitted before any registry selection is reset.
+            for (auto* actor : actorsToCommit) {
+                ActorRegistry::Get().ResetSelectionsToDefaults(actor);
+                overlay::DiscardPreviewsForReset(actor);
+            }
+        }
         return result;
     }
 }
