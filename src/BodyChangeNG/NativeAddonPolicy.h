@@ -175,6 +175,11 @@ namespace bcn::native_addon
             std::scoped_lock lock(mutex_);
             return selections_.erase(actor) != 0;
         }
+        [[nodiscard]] bool Empty() const
+        {
+            std::scoped_lock lock(mutex_);
+            return selections_.empty();
+        }
         void Reset()
         {
             std::scoped_lock lock(mutex_);
