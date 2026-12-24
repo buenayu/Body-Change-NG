@@ -316,11 +316,17 @@ namespace
                 bcn::ActorRegistry::Get().SessionGeneration() != session) return;
             const auto resolved = handle.get();
             auto* current = Interface();
-            if (!current || !resolved || !resolved->Is3DLoaded()) return;
+            if (!current || !resolved || !resolved->Is3DLoaded()) {
+                SKSE::log::warn("BCNG-DIAG morph refresh skipped: interface={} actor={} loaded3D={}",
+                    current != nullptr, resolved != nullptr, resolved && resolved->Is3DLoaded());
+                return;
+            }
+            SKSE::log::info("BCNG-DIAG morph refresh executing: actor={:08X}", resolved->GetFormID());
             // BCNG already defers/budgets this job on the game task thread.
             // Complete the public refresh here instead of leaving RaceMenu's
             // partition updates queued beyond our actor lease (v4/v5 prefix).
             current->ApplyBodyMorphs(resolved.get(), false);
+            SKSE::log::info("BCNG-DIAG morph refresh returned: actor={:08X}", resolved->GetFormID());
         }, 1U, bcn::appearance::WorkChannel::bodyMorphRefresh);
     }
 
@@ -359,7 +365,12 @@ namespace
                       bcn::racemenu::UpdatePolicy::synchronous)
     {
         const auto startedAt = std::chrono::steady_clock::now();
-        if (!bcn::frame_tasks::CurrentWorkAllowed()) return;
+        SKSE::log::info("BCNG-DIAG ApplyNow entered: preset='{}' mode={} actorHandle-valid={} sliders={}",
+            preset.name, static_cast<unsigned>(mode), static_cast<bool>(actorHandle), preset.sliders.size());
+        if (!bcn::frame_tasks::CurrentWorkAllowed()) {
+            SKSE::log::warn("BCNG-DIAG ApplyNow stopped: work lease invalid");
+            return;
+        }
         if (mode == bcn::racemenu::ApplyMode::preview && !IsCurrentPreview(actorHandle, previewGeneration)) {
             return;
         }
@@ -505,6 +516,8 @@ namespace
         // Both caller policies now share a coalesced, budgeted game-task
         // refresh. Key writes finish here; no SKEE partition job outlives that
         // later refresh's actor lease.
+        SKSE::log::info("BCNG-DIAG morph values prepared: preset='{}' actor={:08X} mode={} source-sliders={} desired-morphs={}",
+            preset.name, actor->GetFormID(), static_cast<unsigned>(mode), preset.sliders.size(), desiredMorphs.size());
         ApplyVisibleMorphs(*bodyMorph, actor.get(),
             updatePolicy == bcn::racemenu::UpdatePolicy::deferred);
         if (mode == bcn::racemenu::ApplyMode::preview && !IsCurrentPreview(actorHandle, previewGeneration)) {
