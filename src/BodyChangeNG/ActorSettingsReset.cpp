@@ -63,8 +63,8 @@ namespace
         // its task. Already-admitted callbacks may run, but retained selections
         // make a later retry safe and keep verification fail-closed.
         if (accepted && !deferSelectionCommit) {
-            ActorRegistry::Get().ResetSelectionsToDefaults(actor);
-            overlay::DiscardPreviewsForReset(actor);
+            bcn::ActorRegistry::Get().ResetSelectionsToDefaults(actor);
+            bcn::overlay::DiscardPreviewsForReset(actor);
         }
         // Queue acceptance is only an admission result; Verify still checks
         // each backend's live state before cleanup can become ready.
@@ -182,8 +182,8 @@ namespace bcn::actor_settings_reset
             // Batch commit: every actor task and the global RaceMenu morph
             // sweep must be admitted before any registry selection is reset.
             for (auto* actor : actorsToCommit) {
-                ActorRegistry::Get().ResetSelectionsToDefaults(actor);
-                overlay::DiscardPreviewsForReset(actor);
+                bcn::ActorRegistry::Get().ResetSelectionsToDefaults(actor);
+                bcn::overlay::DiscardPreviewsForReset(actor);
             }
         }
         return result;
