@@ -23,6 +23,8 @@ namespace
             !SKSE::GetTaskInterface() || bcn::runtime::ResolveGameBranch(REL::Module::get().version()) ==
                 bcn::runtime::GameBranch::unsupported) return {};
 
+        const auto beforeReset = bcn::ActorRegistry::Get().Snapshot(actor);
+        const auto hadOverlayPreview = bcn::overlay::HasActivePreview(actor);
         bcn::ActorRegistry::Get().ResetSelectionsToDefaults(actor);
         bcn::overlay::DiscardPreviewsForReset(actor);
         bool accepted = bcn::racemenu::QueueClearBodyChangeMorphs(actor, ownedMorphsOnly);
@@ -37,9 +39,13 @@ namespace
                 bcn::skin_application::ApplyResult::queued) && accepted;
         }
 
-        // Every area must accept its reset task. The verifier separately checks
-        // whether the deferred native overlay removals actually completed.
+        // Do not require the optional Overlay interface for actors that have
+        // no owned paint or active preview. Existing pending ownership is kept
+        // in the snapshot and must accept a reset task.
         for (const auto area : bcn::overlay::kAreas) {
+            const auto hasOwnedItems = beforeReset &&
+                !beforeReset->overlay.areas[bcn::overlay::Index(area)].items.empty();
+            if (!hasOwnedItems && !hadOverlayPreview) continue;
             accepted = (bcn::overlay::QueueReset(actor, area) ==
                 bcn::overlay::ApplyResult::queued) && accepted;
         }
