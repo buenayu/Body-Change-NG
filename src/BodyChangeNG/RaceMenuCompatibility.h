@@ -34,8 +34,15 @@ namespace bcn::racemenu_compat
     // prefix is retained. Never call added/unknown tail methods. This is a
     // forward-compatibility policy, not proof of an unknown provider's ABI.
     [[nodiscard]] constexpr BodyMorphAbi ResolveBodyMorphAbi(
-        const std::uint32_t interfaceVersion, const runtime::GameBranch branch) noexcept
+        const std::uint32_t interfaceVersion, const runtime::GameBranch branch,
+        const REL::Version runtimeVersion) noexcept
     {
+        // Keep Skyrim 1.7.104 out of the broad runtime admission table:
+        // only its independently versioned, provider-reported BodyMorph v5
+        // contract is admitted here. No raw game-memory adapter is enabled.
+        if (runtimeVersion == REL::Version{ 1, 7, 104, 0 }) {
+            return interfaceVersion >= 5U ? BodyMorphAbi::v5 : BodyMorphAbi::unsupported;
+        }
         if (branch == runtime::GameBranch::unsupported) return BodyMorphAbi::unsupported;
         if (interfaceVersion == 4U) return BodyMorphAbi::v4;
         if (interfaceVersion >= 5U) return BodyMorphAbi::v5;
