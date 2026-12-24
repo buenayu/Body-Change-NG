@@ -98,7 +98,7 @@ namespace bcn::racemenu
     void QueueApplyProceduralOutfit(RE::Actor* a_actor, std::uint64_t a_outfitSignature);
     void QueueClearOutfit(RE::Actor* a_actor, std::uint64_t a_outfitSignature);
     void CancelPendingOutfit(RE::Actor* a_actor);
-    void QueueClearBodyChangeMorphs(RE::Actor* a_actor, bool a_ownedOnly = false);
+    [[nodiscard]] bool QueueClearBodyChangeMorphs(RE::Actor* a_actor, bool a_ownedOnly = false);
     [[nodiscard]] bool QueueClearAllBodyChangeMorphs(std::vector<std::uint32_t> a_alreadyReset, bool a_ownedOnly = false);
     // One-shot removal verification, never used by per-frame appearance work.
     [[nodiscard]] std::optional<std::size_t> RemainingOwnedMorphActors();
