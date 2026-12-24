@@ -39,7 +39,7 @@
 
 namespace
 {
-    [[nodiscard]] bool QueueActorTask(const RE::ActorHandle& handle,
+    bool QueueActorTask(const RE::ActorHandle& handle,
         const bcn::appearance::WorkChannel channel, std::function<void()> work)
     {
         const auto actor = handle.get();
