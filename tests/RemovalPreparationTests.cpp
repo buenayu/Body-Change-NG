@@ -38,10 +38,11 @@ int main() try
     }
     Check(!bcn::native_skin::ReuseDefaultGeneration(true, false, true) &&
         !bcn::native_skin::ReuseDefaultGeneration(true, true, false), "changed intent reused a generation");
-    for (unsigned mask{}; mask < 32; ++mask) {
+    for (unsigned mask{}; mask < 64; ++mask) {
         Status status{ .phase = Phase::running, .pendingActors = mask & 1U,
             .nativeSkinPending = (mask & 2U) != 0, .morphsPending = (mask & 4U) != 0,
-            .tintPending = (mask & 8U) != 0, .facePending = (mask & 16U) != 0 };
+            .tintPending = (mask & 8U) != 0, .facePending = (mask & 16U) != 0,
+            .nativeAddonPending = (mask & 32U) != 0 };
         Check(CleanupComplete(status) == (mask == 0), "unfinished cleanup reported ready");
         for (auto phase : {Phase::idle, Phase::queued, Phase::incomplete, Phase::failed}) {
             status.phase = phase;
