@@ -28,6 +28,10 @@ and pins the xmake-repo commit `e36e822129b0fcbdfb51633a7fcee8c76af344bf`.
   selected using their reported interface versions, not a product-file version
   whitelist. Legacy v1 has a separate string/variant ABI adapter; public v2 uses
   its visitor wrappers. They are never cast to each other's layout.
+- Skyrim 1.7.104 has a narrow exception: only the exact public BodyMorph v5
+  contract is admitted using the provider-reported interface version. This
+  does not admit the runtime to the general compatibility table or enable
+  unverified renderer, input, TXST, or raw game-memory adapters.
 - Unknown higher revisions use only the highest known compatible prefix (v5
   for BodyMorph, v2 for public Overlay/Override). This assumes the provider
   retains that prefix, and is not proof of future ABI compatibility. Missing,
