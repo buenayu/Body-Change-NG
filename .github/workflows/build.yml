@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - fix/removal-cleanup-transactional
     paths:
       - "src/**"
       - "tests/**"
@@ -100,6 +101,11 @@ jobs:
 
               xmake build BodyChangeNGCache
               if ($LASTEXITCODE -ne 0) { throw "BodyChangeNGCache build failed with exit code $LASTEXITCODE" }
+
+              xmake build BodyChangeNGRemovalPreparationTests
+              if ($LASTEXITCODE -ne 0) { throw "RemovalPreparationTests build failed with exit code $LASTEXITCODE" }
+              xmake run BodyChangeNGRemovalPreparationTests
+              if ($LASTEXITCODE -ne 0) { throw "RemovalPreparationTests failed with exit code $LASTEXITCODE" }
 
               # XMake may refresh the dependency lock during resolution. Keep the
               # committed lockfile as the source-release input; do not package CI-local rewrites.
