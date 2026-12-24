@@ -504,6 +504,10 @@ namespace
                 // including foreign-only names in non-preserving previews.
                 for (const auto& [name, value] : replaced) desiredMorphs.try_emplace(name, 0.0F);
             }
+            std::size_t readbackMismatches{};
+            std::size_t missingMorphs{};
+            std::size_t readbackSamples{};
+            float maximumReadbackError{};
             for (const auto& [name, desired] : desiredMorphs) {
                 // Catalog values use XML / 100 (with legacy UNP inversion).
                 // Commit never compensates against another mod. Only preview
@@ -511,7 +515,31 @@ namespace
                 const auto value = mode == bcn::racemenu::ApplyMode::preview ?
                     bcn::racemenu::PreviewPresetCorrection(desired, replaced[name]) : desired;
                 bodyMorph->SetMorph(actor.get(), name.c_str(), key, value);
+
+                // Read back the exact name/key pair immediately. SetMorph is
+                // void, so without this check a provider-side write failure
+                // is indistinguishable from a successful preset application.
+                const auto stored = bodyMorph->GetMorph(actor.get(), name.c_str(), key);
+                const auto exists = bodyMorph->HasBodyMorph(actor.get(), name.c_str(), key);
+                const auto error = std::abs(stored - value);
+                if (!exists) ++missingMorphs;
+                if (!std::isfinite(stored) || !std::isfinite(value) || error > 0.0001F) {
+                    ++readbackMismatches;
+                }
+                if (std::isfinite(error)) maximumReadbackError = std::max(maximumReadbackError, error);
+                if (readbackSamples < 4U) {
+                    const auto aggregate = bodyMorph->GetBodyMorphs(actor.get(), name.c_str());
+                    SKSE::log::info(
+                        "BCNG-DIAG morph readback sample: name='{}' key='{}' wanted={:.6f} stored={:.6f} aggregate={:.6f} exists={}",
+                        name, key, value, stored, aggregate, exists);
+                    ++readbackSamples;
+                }
             }
+            SKSE::log::info(
+                "BCNG-DIAG morph readback summary: actor={:08X} key='{}' entries={} key-present={} missing={} mismatches={} max-error={:.6f}",
+                actor->GetFormID(), key, desiredMorphs.size(),
+                bodyMorph->HasBodyMorphKey(actor.get(), key), missingMorphs,
+                readbackMismatches, maximumReadbackError);
         }
         // Both caller policies now share a coalesced, budgeted game-task
         // refresh. Key writes finish here; no SKEE partition job outlives that
