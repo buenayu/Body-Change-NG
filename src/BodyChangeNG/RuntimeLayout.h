@@ -29,6 +29,13 @@ namespace bcn::runtime
         const REL::Version version) noexcept
     {
         if (version.major() != 1 || version.build() != 0) return std::nullopt;
+        // Skyrim AE 1.7.104: Renderer::Init (Address Library ID 77226)
+        // was disassembled and its function body matches AE 1.6.1170,
+        // including the D3D initialization call at +0x2BC. The runtime
+        // signature check in InstallRendererHook remains an additional guard.
+        if (version == REL::Version{ 1, 7, 104, 0 }) {
+            return RendererHookLayout{ 77226, 0x2BC };
+        }
         if (version.minor() == 5 && version.patch() == 97) {
             return RendererHookLayout{ 75595, 0x50 };
         }
