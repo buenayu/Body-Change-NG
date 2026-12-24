@@ -13,10 +13,14 @@ if (-not $output.StartsWith($repo + [IO.Path]::DirectorySeparatorChar, [StringCo
 $config = Get-Content -Raw -LiteralPath (Join-Path $repo 'xmake.lua')
 if ($config -notmatch 'local version = "(\d+\.\d+\.\d+)"') { throw 'Missing release version.' }
 $version = $Matches[1]
-# CI intentionally substitutes pinned submodule checkouts and removes an incompatible prebuilt library.
-# Keep the cleanliness guard for the project itself while excluding submodule worktree state.
-$dirty = & git -c "safe.directory=$repo" -C $repo status --porcelain --untracked-files=normal --ignore-submodules=all
-if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'Commit reviewed changes before packaging a source release.' }
+# CI intentionally substitutes pinned dependency trees under third_party.
+# Exclude those working-tree changes, but still reject any uncommitted project files.
+$dirty = @(& git -c "safe.directory=$repo" -C $repo status --porcelain --untracked-files=normal -- . ':(exclude)third_party/**')
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect source working tree.' }
+if ($dirty) {
+    $dirty | ForEach-Object { Write-Host "Unexpected source change: $_" }
+    throw 'Commit reviewed project changes before packaging a source release.'
+}
 $revision = (& git -c "safe.directory=$repo" -C $repo rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0) { throw 'Cannot resolve source revision.' }
 $dll = Join-Path $repo "build\v$version\windows\x64\release\BodyChangeNG.dll"
