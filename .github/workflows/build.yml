@@ -129,3 +129,4 @@ jobs:
             release/*
           if-no-files-found: warn
           retention-days: 7
+# Re-run packaging with the corrected CI workspace checks.
