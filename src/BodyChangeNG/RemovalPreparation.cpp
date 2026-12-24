@@ -88,8 +88,10 @@ namespace bcn::removal
 
     bool Begin()
     {
+        const auto unsupportedRuntime =
+            runtime::ResolveGameBranch(REL::Module::get().version()) == runtime::GameBranch::unsupported;
         if (!frame_tasks::Active() || !SKSE::GetTaskInterface() || !racemenu::IsReady() ||
-            runtime::ResolveGameBranch(REL::Module::get().version()) == runtime::GameBranch::unsupported) return false;
+            (unsupportedRuntime && !actor_settings_reset::CanRunBodyMorphOnlyRemoval())) return false;
         const auto previous = Snapshot();
         if (previous.phase == Phase::queued || previous.phase == Phase::running) return false;
         const auto epoch = frame_tasks::Epoch();
