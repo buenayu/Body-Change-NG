@@ -114,5 +114,14 @@ int main() try {
         Check(bcn::racemenu_compat::ResolveBodyMorphAbi(5,branch) == bcn::racemenu_compat::BodyMorphAbi::v5);
         Exercise<std::uint32_t>(4); Exercise<std::uint64_t>(5);
     }
-    std::cout << "BodyMorphAbiTests: 12 runtime admissions x v4/v5 provider layouts x 1000 cycles PASS (offline)\n";
+    const REL::Version runtime170104{1,7,104,0};
+    Check(bcn::runtime::ResolveGameBranch(runtime170104) == bcn::runtime::GameBranch::unsupported);
+    Check(bcn::racemenu_compat::ResolveBodyMorphAbi(5,
+        bcn::runtime::GameBranch::unsupported, runtime170104) == bcn::racemenu_compat::BodyMorphAbi::v5);
+    Check(bcn::racemenu_compat::ResolveBodyMorphAbi(4,
+        bcn::runtime::GameBranch::unsupported, runtime170104) == bcn::racemenu_compat::BodyMorphAbi::unsupported);
+    Check(bcn::racemenu_compat::ResolveBodyMorphAbi(5,
+        bcn::runtime::GameBranch::unsupported, REL::Version{1,7,99,0}) == bcn::racemenu_compat::BodyMorphAbi::unsupported);
+    Exercise<std::uint64_t>(5);
+    std::cout << "BodyMorphAbiTests: 12 runtime admissions + exact 1.7.104 v5-only admission; provider layouts x 1000 cycles PASS (offline)\n";
 } catch(const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
