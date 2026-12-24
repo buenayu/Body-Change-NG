@@ -1,5 +1,6 @@
 #include "BodyChangeNG/InputSink.h"
 
+#include "BodyChangeNG/FrameTasks.h"
 #include "BodyChangeNG/Hotkey.h"
 #include "BodyChangeNG/NativeImGuiHost.h"
 #include "BodyChangeNG/RuntimeLayout.h"
@@ -115,6 +116,11 @@ namespace bcn
         if (auto* ui = RE::UI::GetSingleton(); ui && ui->IsMenuOpen(RE::Console::MENU_NAME)) {
             return RE::BSEventNotifyControl::kContinue;
         }
+
+        // Advance queued appearance work from the game input update. This is
+        // independent of the optional PollInputDevices hook and keeps SKSE
+        // tasks flowing on runtimes where that hook is not verified.
+        frame_tasks::OnInputTick();
 
         for (auto* event = *a_events; event; event = event->next) {
             if (event->GetEventType() != RE::INPUT_EVENT_TYPE::kButton) {
