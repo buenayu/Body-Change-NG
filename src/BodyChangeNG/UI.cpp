@@ -33,6 +33,7 @@
 #include "BodyChangeNG/SkinProfiles.h"
 #include "BodyChangeNG/UiCatalogPolicy.h"
 
+#include <SKSE/Logger.h>
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
 #include <RE/T/TESClass.h>
@@ -1631,6 +1632,9 @@ namespace
     {
         auto* actor = SelectedActor();
         const auto result = bcn::racemenu::QueueApply(actor, item.id, mode);
+        SKSE::log::info("BCNG-DIAG UI preset request: mode={} preset='{}' actor={:08X} result={}",
+            static_cast<unsigned>(mode), item.id, actor ? actor->GetFormID() : 0U,
+            static_cast<unsigned>(result));
         if (result == bcn::racemenu::ApplyResult::queued && mode == bcn::racemenu::ApplyMode::commit) {
             // Direct choices are save-specific for the player and NPCs alike.
             // Distribution ignores the player, but ActorRegistry is also the
