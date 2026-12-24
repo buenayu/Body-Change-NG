@@ -74,7 +74,7 @@ namespace bcn::actor_settings_reset
         // skin, overlay, tint, face or addon restoration. The narrow fallback is
         // admitted only when those systems have no saved or live BCNG state.
         if (!face_skin::SnapshotBaselines().empty() || native_addon::HasAnyBaseline() ||
-            !native_skin::PrivateTexturesRestored()) return false;
+            native_addon::HasAnySelection() || !native_skin::PrivateTexturesRestored()) return false;
         const auto tint = player_tint::SnapshotPersistedState();
         if (tint.pack || !tint.layers.empty() || !tint.backups.empty()) return false;
 
