@@ -20,6 +20,7 @@
 #include "BodyChangeNG/Settings.h"
 
 #include <RE/B/BSVisit.h>
+#include <RE/B/BSResourceNiBinaryStream.h>
 #include <RE/N/NiStringExtraData.h>
 #include <SKSE/Logger.h>
 #include <spdlog/spdlog.h>
@@ -302,6 +303,41 @@ namespace
         return previous;
     }
 
+    void LogBodyTriDiagnostics(RE::Actor* actor)
+    {
+        auto* root = actor ? actor->Get3D(false) : nullptr;
+        if (!root) {
+            SKSE::log::warn("BCNG-DIAG BODYTRI scan skipped: actor={} loaded3D={}",
+                actor != nullptr, actor && actor->Is3DLoaded());
+            return;
+        }
+        std::size_t visited{};
+        std::size_t tagged{};
+        std::size_t opened{};
+        std::unordered_set<std::string> paths;
+        const RE::BSFixedString tag("BODYTRI");
+        RE::BSVisit::TraverseScenegraphObjects(root, [&](RE::NiAVObject* object) {
+            if (++visited > 4096U) return RE::BSVisit::BSVisitControl::kStop;
+            if (!object) return RE::BSVisit::BSVisitControl::kContinue;
+            const auto* extra = netimmerse_cast<RE::NiStringExtraData*>(object->GetExtraData(tag));
+            if (!extra || !extra->value || !extra->value[0]) return RE::BSVisit::BSVisitControl::kContinue;
+            ++tagged;
+            const std::string raw{ extra->value };
+            if (!paths.insert(raw).second || paths.size() > 16U) return RE::BSVisit::BSVisitControl::kContinue;
+            std::string path = raw;
+            std::ranges::replace(path, '/', '\\\\');
+            path.insert(0, "meshes\\\\");
+            RE::BSResourceNiBinaryStream stream(path);
+            const bool available = stream.good();
+            if (available) ++opened;
+            SKSE::log::info("BCNG-DIAG BODYTRI asset: node='{}' path='{}' stream-open={}",
+                object->name.c_str(), path, available);
+            return RE::BSVisit::BSVisitControl::kContinue;
+        });
+        SKSE::log::info("BCNG-DIAG BODYTRI scan: actor={:08X} visited={} tagged-nodes={} unique-paths={} opened-paths={}",
+            actor->GetFormID(), visited, tagged, paths.size(), opened);
+    }
+
     void ApplyVisibleMorphs(skee::IBodyMorphInterface&, RE::Actor* actor,
         const bool /*deferUpdate*/)
     {
@@ -322,6 +358,7 @@ namespace
                 return;
             }
             SKSE::log::info("BCNG-DIAG morph refresh executing: actor={:08X}", resolved->GetFormID());
+            LogBodyTriDiagnostics(resolved.get());
             // BCNG already defers/budgets this job on the game task thread.
             // Complete the public refresh here instead of leaving RaceMenu's
             // partition updates queued beyond our actor lease (v4/v5 prefix).
