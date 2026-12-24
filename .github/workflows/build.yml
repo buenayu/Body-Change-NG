@@ -73,7 +73,9 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $log = Join-Path $env:GITHUB_WORKSPACE "build-transcript.txt"
+          $buildLogDirectory = Join-Path $env:GITHUB_WORKSPACE "build"
+          New-Item -ItemType Directory -Path $buildLogDirectory -Force | Out-Null
+          $log = Join-Path $buildLogDirectory "build-transcript.txt"
           Start-Transcript -Path $log -Force
           # The pinned CommonLib checkout contains an all-runtime prebuilt
           # library at lib/commonlibsse-ng.lib. Its resolver prefers that file
@@ -123,7 +125,7 @@ jobs:
           path: |
             build/v1.3.8/windows/x64/release/BodyChangeNG.dll
             build/v1.3.8/tools/BodyChangeNGCache.exe
-            build-transcript.txt
+            build/build-transcript.txt
             release/*
           if-no-files-found: warn
           retention-days: 7

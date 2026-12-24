@@ -13,7 +13,9 @@ if (-not $output.StartsWith($repo + [IO.Path]::DirectorySeparatorChar, [StringCo
 $config = Get-Content -Raw -LiteralPath (Join-Path $repo 'xmake.lua')
 if ($config -notmatch 'local version = "(\d+\.\d+\.\d+)"') { throw 'Missing release version.' }
 $version = $Matches[1]
-$dirty = & git -c "safe.directory=$repo" -C $repo status --porcelain --untracked-files=normal
+# CI intentionally substitutes pinned submodule checkouts and removes an incompatible prebuilt library.
+# Keep the cleanliness guard for the project itself while excluding submodule worktree state.
+$dirty = & git -c "safe.directory=$repo" -C $repo status --porcelain --untracked-files=normal --ignore-submodules=all
 if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'Commit reviewed changes before packaging a source release.' }
 $revision = (& git -c "safe.directory=$repo" -C $repo rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0) { throw 'Cannot resolve source revision.' }
