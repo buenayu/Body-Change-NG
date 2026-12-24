@@ -2,6 +2,7 @@
 
 #include "BodyChangeNG/Hotkey.h"
 #include "BodyChangeNG/NativeImGuiHost.h"
+#include "BodyChangeNG/RuntimeLayout.h"
 #include "BodyChangeNG/Settings.h"
 #include "BodyChangeNG/UI.h"
 
@@ -116,11 +117,22 @@ namespace bcn
         }
 
         for (auto* event = *a_events; event; event = event->next) {
-            if (event->GetDevice() != RE::INPUT_DEVICE::kKeyboard ||
-                event->GetEventType() != RE::INPUT_EVENT_TYPE::kButton) {
+            if (event->GetEventType() != RE::INPUT_EVENT_TYPE::kButton) {
                 continue;
             }
-            if (const auto* button = event->AsButtonEvent()) ProcessKeyboardButton(*button);
+            if (event->GetDevice() == RE::INPUT_DEVICE::kKeyboard) {
+                if (const auto* button = event->AsButtonEvent()) ProcessKeyboardButton(*button);
+            } else if (event->GetDevice() == RE::INPUT_DEVICE::kMouse && native_ui::IsOpen()) {
+                // Skyrim 1.7.104 has no verified PollInputDevices hook yet.
+                // Forward mouse button edges from the already-registered
+                // input sink so the native ImGui menu remains clickable.
+                // MouseInputQueue de-duplicates these edges on runtimes where
+                // the earlier PollInputDevices hook is also installed.
+                if (const auto* button = event->AsButtonEvent()) {
+                    native_ui::SubmitGameMouseButton(button->GetIDCode(),
+                        button->IsDown(), button->IsUp());
+                }
+            }
         }
         return RE::BSEventNotifyControl::kContinue;
     }
