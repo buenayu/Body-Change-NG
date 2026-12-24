@@ -15,6 +15,7 @@ namespace bcn::actor_settings_reset
         bool accepted{};
     };
 
+    [[nodiscard]] bool CanRunBodyMorphOnlyRemoval();
     [[nodiscard]] Result QueueActor(RE::Actor* a_actor);
     [[nodiscard]] Result QueueAll(bool a_ownedMorphsOnly = false);
 }
