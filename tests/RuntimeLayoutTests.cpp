@@ -170,6 +170,13 @@ int main()
     Expect(!bcn::runtime::ResolveRendererHook(REL::Version{ 1, 7, 99, 0 }) &&
         !bcn::runtime::ResolveInputPollHook(REL::Version{ 1, 7, 99, 0 }),
         "an isolated 1.7.99 tint layout must not imply full renderer/input support");
+    const auto ae104Renderer = bcn::runtime::ResolveRendererHook(REL::Version{ 1, 7, 104, 0 });
+    Expect(ae104Renderer && ae104Renderer->relocationID == 77226 &&
+        ae104Renderer->callOffset == 0x2BC &&
+        !bcn::runtime::ResolveInputPollHook(REL::Version{ 1, 7, 104, 0 }),
+        "Skyrim AE 1.7.104 may use only the separately verified renderer hook; input hook remains unsupported");
+    Expect(bcn::runtime::ResolveGameBranch(REL::Version{ 1, 7, 104, 0 }) == GameBranch::unsupported,
+        "1.7.104 must not enable unverified raw runtime layouts merely because its renderer hook is known");
     Expect(!bcn::runtime::ResolveRendererHook(REL::Version{ 1, 4, 15, 0 }) &&
         !bcn::runtime::ResolveInputPollHook(REL::Version{ 1, 4, 15, 0 }),
         "Skyrim VR must not select unverified flat hook layouts");
