@@ -325,8 +325,8 @@ namespace
             const std::string raw{ extra->value };
             if (!paths.insert(raw).second || paths.size() > 16U) return RE::BSVisit::BSVisitControl::kContinue;
             std::string path = raw;
-            std::ranges::replace(path, '/', '\\\\');
-            path.insert(0, "meshes\\\\");
+            std::ranges::replace(path, '/', '\\');
+            path.insert(0, "meshes\\");
             RE::BSResourceNiBinaryStream stream(path);
             const bool available = stream.good();
             if (available) ++opened;
