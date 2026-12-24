@@ -39,17 +39,16 @@
 
 namespace
 {
-    void QueueActorTask(const RE::ActorHandle& handle,
+    [[nodiscard]] bool QueueActorTask(const RE::ActorHandle& handle,
         const bcn::appearance::WorkChannel channel, std::function<void()> work)
     {
         const auto actor = handle.get();
-        if (!actor) return;
+        if (!actor) return false;
         if (channel == bcn::appearance::WorkChannel::bodyPreviewCleanup) {
-            bcn::frame_tasks::QueueRestoration(actor->GetFormID(), std::move(work), 1U, channel);
-        } else {
-            bcn::frame_tasks::Queue(actor->GetFormID(), std::move(work), 1U,
-                channel, channel == bcn::appearance::WorkChannel::bodyPreview);
+            return bcn::frame_tasks::QueueRestoration(actor->GetFormID(), std::move(work), 1U, channel);
         }
+        return bcn::frame_tasks::Queue(actor->GetFormID(), std::move(work), 1U,
+            channel, channel == bcn::appearance::WorkChannel::bodyPreview);
     }
 
     [[nodiscard]] constexpr bcn::appearance::WorkChannel ChannelForApplyMode(
@@ -1271,43 +1270,43 @@ namespace bcn::racemenu
         if (actor) InvalidateApply(actor->GetFormID(), ApplyMode::outfit);
     }
 
-    void QueueClearBodyChangeMorphs(RE::Actor* actor, const bool ownedOnly)
+    bool QueueClearBodyChangeMorphs(RE::Actor* actor, const bool ownedOnly)
     {
-        if (!bcn::frame_tasks::Active() || !IsReady() || !actor) return;
+        if (!bcn::frame_tasks::Active() || !IsReady() || !actor ||
+            !SKSE::GetTaskInterface()) return false;
         InvalidateActorApplies(actor->GetFormID());
         const auto clearGeneration = BeginApply(actor->GetFormID(), ApplyMode::commit);
-        {
-            std::scoped_lock lock(g_selectionLock);
-            // A pending default must not fall back to an older applied ID.
-            g_currentPresetIds[actor->GetFormID()] = {};
-        }
         const auto actorHandle = actor->GetHandle();
-        if (const auto* tasks = SKSE::GetTaskInterface()) {
-            // This clear also removes the outfit key. A later equipment/SFS
-            // evaluation must not skip it because of an old success signature.
-            bcn::ActorRegistry::Get().InvalidateOutfit(actor);
-            const auto session = bcn::ActorRegistry::Get().SessionGeneration();
-            const auto previousActor = CancelPreviewTracking(actorHandle);
-            if (previousActor && previousActor != actorHandle) {
-                QueueActorTask(previousActor,
-                    bcn::appearance::WorkChannel::bodyPreviewCleanup, [previousActor, session] {
-                    if (bcn::ActorRegistry::Get().SessionGeneration() == session) ClearPreviewNow(previousActor);
-                });
-            }
-            QueueActorTask(actorHandle, bcn::appearance::WorkChannel::bodyCommit,
-                [actorHandle, session, clearGeneration, ownedOnly] {
-                if (bcn::ActorRegistry::Get().SessionGeneration() != session) return;
-                auto* bodyMorph = Interface();
-                const auto resolved = actorHandle.get();
-                if (!bodyMorph || !resolved) return;
-                if (!IsCurrentApply(resolved->GetFormID(), ApplyMode::commit, clearGeneration)) return;
-                FinishBodySliderEdit(resolved.get());
-                if (ownedOnly) keys::ClearOwned(*bodyMorph, resolved.get());
-                else keys::ClearReplacedBody(*bodyMorph, resolved.get());
-                if (resolved->Is3DLoaded()) ApplyVisibleMorphs(*bodyMorph, resolved.get(), false);
-                bcn::ActorRegistry::Get().MarkBodyApplied(resolved.get(), {}, true);
+        // This clear also removes the outfit key. A later equipment/SFS
+        // evaluation must not skip it because of an old success signature.
+        bcn::ActorRegistry::Get().InvalidateOutfit(actor);
+        const auto session = bcn::ActorRegistry::Get().SessionGeneration();
+        const auto previousActor = CancelPreviewTracking(actorHandle);
+        bool previewAccepted = true;
+        if (previousActor && previousActor != actorHandle) {
+            previewAccepted = QueueActorTask(previousActor,
+                bcn::appearance::WorkChannel::bodyPreviewCleanup, [previousActor, session] {
+                if (bcn::ActorRegistry::Get().SessionGeneration() == session) ClearPreviewNow(previousActor);
             });
         }
+        const auto clearAccepted = QueueActorTask(actorHandle, bcn::appearance::WorkChannel::bodyCommit,
+            [actorHandle, session, clearGeneration, ownedOnly] {
+            if (bcn::ActorRegistry::Get().SessionGeneration() != session) return;
+            auto* bodyMorph = Interface();
+            const auto resolved = actorHandle.get();
+            if (!bodyMorph || !resolved) return;
+            if (!IsCurrentApply(resolved->GetFormID(), ApplyMode::commit, clearGeneration)) return;
+            FinishBodySliderEdit(resolved.get());
+            if (ownedOnly) keys::ClearOwned(*bodyMorph, resolved.get());
+            else keys::ClearReplacedBody(*bodyMorph, resolved.get());
+            if (resolved->Is3DLoaded()) ApplyVisibleMorphs(*bodyMorph, resolved.get(), false);
+            {
+                std::scoped_lock lock(g_selectionLock);
+                g_currentPresetIds[resolved->GetFormID()] = {};
+            }
+            bcn::ActorRegistry::Get().MarkBodyApplied(resolved.get(), {}, true);
+        });
+        return previewAccepted && clearAccepted;
     }
 
     bool QueueClearAllBodyChangeMorphs(std::vector<std::uint32_t> alreadyReset, const bool ownedOnly)
