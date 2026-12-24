@@ -110,8 +110,8 @@ int main() try {
         REL::Version{1,6,659,0}, REL::Version{1,6,1130,0}, REL::Version{1,6,1170,0}, REL::Version{1,6,1179,0}};
     for (const auto runtime : versions) {
         const auto branch = bcn::runtime::ResolveGameBranch(runtime);
-        Check(bcn::racemenu_compat::ResolveBodyMorphAbi(4,branch) == bcn::racemenu_compat::BodyMorphAbi::v4);
-        Check(bcn::racemenu_compat::ResolveBodyMorphAbi(5,branch) == bcn::racemenu_compat::BodyMorphAbi::v5);
+        Check(bcn::racemenu_compat::ResolveBodyMorphAbi(4,branch,runtime) == bcn::racemenu_compat::BodyMorphAbi::v4);
+        Check(bcn::racemenu_compat::ResolveBodyMorphAbi(5,branch,runtime) == bcn::racemenu_compat::BodyMorphAbi::v5);
         Exercise<std::uint32_t>(4); Exercise<std::uint64_t>(5);
     }
     const REL::Version runtime170104{1,7,104,0};
