@@ -28,6 +28,7 @@ namespace bcn::native_addon
     void Forget(std::uint32_t actor);
     [[nodiscard]] bool HasSelection(std::uint32_t actor, Channel channel);
     [[nodiscard]] bool HasAnyBaseline();
+    [[nodiscard]] bool HasAnySelection();
     [[nodiscard]] std::string SourceDiffuseTexture(std::uint32_t actor, Channel channel,
         std::uint32_t armor, std::uint32_t addon, const RE::BSGeometry& geometry);
 }
