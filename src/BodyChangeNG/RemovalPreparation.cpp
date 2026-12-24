@@ -60,6 +60,7 @@ namespace
         const auto morphs = racemenu::RemainingOwnedMorphActors();
         status.morphsPending = !morphs || *morphs != 0U;
         status.nativeSkinPending = !native_skin::PrivateTexturesRestored();
+        status.nativeAddonPending = native_addon::HasAnySelection();
         status.tintPending = !player_tint::OriginalStateRestored();
         if (!removal::CleanupComplete(status)) {
             status.phase = removal::Phase::incomplete;
