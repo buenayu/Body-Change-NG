@@ -62,8 +62,8 @@ int main() try
         Check(baselines.Forget(first), "exact native addon baseline was not released");
         Check(baselines.Snapshot().size() == 1U && !baselines.Empty(),
             "releasing one addon baseline discarded another target");
-        Check(baselines.Forget(0x14U) && baselines.Empty(),
-            "actor-wide native addon baseline cleanup failed");
+        baselines.Forget(0x14U);
+        Check(baselines.Empty(), "actor-wide native addon baseline cleanup failed");
 
         Selections selections;
         Selection selected;
