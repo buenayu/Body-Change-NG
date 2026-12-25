@@ -31,6 +31,7 @@ namespace bcn::native_addon
     // Releases saved path evidence only when no live actor geometry still uses a BCNG-owned addon texture.
     [[nodiscard]] bool PrivateTexturesRestored();
     [[nodiscard]] bool HasAnySelection();
+    [[nodiscard]] std::vector<std::uint32_t> ActorsWithState();
     [[nodiscard]] std::string SourceDiffuseTexture(std::uint32_t actor, Channel channel,
         std::uint32_t armor, std::uint32_t addon, const RE::BSGeometry& geometry);
 }
