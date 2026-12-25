@@ -61,7 +61,7 @@ namespace
     };
     std::mutex g_mutex;
     std::unordered_map<std::uint32_t, Request> g_requests;
-    std::unordered_set<std::uint32_t> g_failedRebuildActors;
+    std::unordered_set<std::uint32_t> g_unverifiedRebuildActors;
     std::vector<Baseline> g_baselines;
     std::uint64_t g_epoch{ 1 }, g_generation{};
     struct PreviewObservation
@@ -682,7 +682,7 @@ namespace
             const auto it = g_requests.find(actorId);
             if (g_epoch != epoch || it == g_requests.end() || it->second.rebuildTicket != ticket) return;
             auto& request = it->second;
-            g_failedRebuildActors.insert(actorId);
+            g_unverifiedRebuildActors.insert(actorId);
             request.rebuild.Cancel();
             request.rebuildDispatch = {};
             request.nativeReturned = request.checkQueued = false;
@@ -1039,7 +1039,7 @@ namespace bcn::face_skin
             std::scoped_lock lock(g_mutex);
             capacityExceeded = !g_requests.contains(actor->GetFormID()) && g_requests.size() >= kMaxBaselines;
             if (!capacityExceeded) {
-                g_failedRebuildActors.erase(actor->GetFormID());
+                g_unverifiedRebuildActors.erase(actor->GetFormID());
                 auto& request = g_requests[actor->GetFormID()];
                 request.handle = actor->GetHandle();
                 request.rebuildDispatch = std::move(dispatch);
@@ -1050,13 +1050,13 @@ namespace bcn::face_skin
             }
         }
         if (capacityExceeded) {
-            // No request slot is available to monitor this rebuild. The direct
-            // dispatch is acceptable only when the native rebuild call succeeds.
-            bool dispatched{};
-            try { dispatched = dispatch(); } catch (...) { dispatched = false; }
-            if (!dispatched) {
+            // No request slot is available to observe engine completion.
+            // Even a successful DoReset3D dispatch is not proof that the rebuild
+            // reached a ready state, so retain a fail-closed verification marker.
+            try { static_cast<void>(dispatch()); } catch (...) {}
+            {
                 std::scoped_lock lock(g_mutex);
-                g_failedRebuildActors.insert(actor->GetFormID());
+                g_unverifiedRebuildActors.insert(actor->GetFormID());
             }
             return;
         }
@@ -1117,7 +1117,7 @@ namespace bcn::face_skin
         ++g_epoch;
         g_preview = {};
         decltype(g_requests){}.swap(g_requests);
-        g_failedRebuildActors.clear();
+        g_unverifiedRebuildActors.clear();
         if (!preserveBaselines) decltype(g_baselines){}.swap(g_baselines);
     }
     void Forget(std::uint32_t actor)
@@ -1125,7 +1125,7 @@ namespace bcn::face_skin
         bcn::face_preview::Restore(actor);
         std::scoped_lock lock(g_mutex);
         g_requests.erase(actor);
-        g_failedRebuildActors.erase(actor);
+        g_unverifiedRebuildActors.erase(actor);
         if (g_preview.actor == actor) g_preview = {};
         // Cell detach discards jobs, not the original appearance needed by Default.
     }
@@ -1158,10 +1158,10 @@ namespace bcn::face_skin
             return item.second.running || item.second.rebuild.Blocked() || item.second.eventTaskQueued;
         });
     }
-    bool HasFailedRebuildWork()
+    bool HasUnverifiedRebuildWork()
     {
         std::scoped_lock lock(g_mutex);
-        return !g_failedRebuildActors.empty();
+        return !g_unverifiedRebuildActors.empty();
     }
     void RestoreBaselines(std::vector<Baseline> values)
     {
