@@ -144,14 +144,16 @@ namespace bcn::actor_settings_reset
                     skin_application::ApplyResult::queued && accepted;
             }
 
-            if (state.futanari.useDefault) {
-                accepted = skin_application::QueueClearFutanari(actor,
-                    skin_application::FutanariSelectionMode::restore) ==
-                    skin_application::ApplyResult::queued && accepted;
-            } else if (!state.futanari.selectedSkinId.empty()) {
-                accepted = skin_application::QueueApplyFutanari(actor, state.futanari.selectedSkinId,
-                    skin_application::FutanariSelectionMode::restore) ==
-                    skin_application::ApplyResult::queued && accepted;
+            if (actor->GetActorBase() && actor->GetActorBase()->GetSex() == RE::SEX::kFemale) {
+                if (state.futanari.useDefault) {
+                    accepted = skin_application::QueueClearFutanari(actor,
+                        skin_application::FutanariSelectionMode::restore) ==
+                        skin_application::ApplyResult::queued && accepted;
+                } else if (!state.futanari.selectedSkinId.empty()) {
+                    accepted = skin_application::QueueApplyFutanari(actor, state.futanari.selectedSkinId,
+                        skin_application::FutanariSelectionMode::restore) ==
+                        skin_application::ApplyResult::queued && accepted;
+                }
             }
 
             overlay::QueueReapplySaved(actor);
