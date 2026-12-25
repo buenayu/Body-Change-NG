@@ -40,6 +40,13 @@ int main() try
     Check(!bcn::native_skin::ReuseDefaultGeneration(true, false, true) &&
         !bcn::native_skin::ReuseDefaultGeneration(true, true, false), "changed intent reused a generation");
     for (unsigned mask{}; mask < 128; ++mask) {
+        Check(bcn::removal::RecoveryJournalComplete(
+            (mask & 1U) != 0, (mask & 2U) != 0, (mask & 4U) != 0,
+            (mask & 8U) != 0, (mask & 16U) != 0, (mask & 32U) != 0,
+            (mask & 64U) != 0) == (mask == 127U),
+            "partial removal recovery journal was accepted");
+    }
+    for (unsigned mask{}; mask < 128; ++mask) {
         Status status{ .phase = Phase::running, .pendingActors = mask & 1U,
             .nativeSkinPending = (mask & 2U) != 0, .nativeAddonPending = (mask & 32U) != 0,
             .morphsPending = (mask & 4U) != 0, .tintPending = (mask & 8U) != 0,
