@@ -451,6 +451,8 @@ namespace bcn::native_addon
             }
 
             bool inspectedRoot{};
+            bool matchingGeometryFound{};
+            bool geometryUnverifiable{};
             bool ownedTextureStillLive{};
             for (const bool firstPerson : { false, true }) {
                 auto* root = actor->Get3D(firstPerson);
@@ -461,11 +463,15 @@ namespace bcn::native_addon
                             geometry->name.c_str(), identity.node)) {
                         return RE::BSVisit::BSVisitControl::kContinue;
                     }
+                    matchingGeometryFound = true;
                     auto* shader = geometry->lightingShaderProp_cast();
                     auto* material = shader ?
                         static_cast<RE::BSLightingShaderMaterialBase*>(shader->material) : nullptr;
                     auto* textures = bcn::skin_target::StableTextureSet(material);
-                    if (!textures) return RE::BSVisit::BSVisitControl::kContinue;
+                    if (!textures) {
+                        geometryUnverifiable = true;
+                        return RE::BSVisit::BSVisitControl::kStop;
+                    }
                     for (std::size_t index{}; index < 8U; ++index) {
                         const auto* path = textures->GetTexturePath(
                             static_cast<RE::BSTextureSet::Texture>(index));
@@ -478,13 +484,14 @@ namespace bcn::native_addon
                     }
                     return RE::BSVisit::BSVisitControl::kContinue;
                 });
-                if (ownedTextureStillLive) break;
+                if (ownedTextureStillLive || geometryUnverifiable) break;
             }
 
-            // No root means we cannot distinguish a detached scene from a
-            // transiently unavailable 3D. Keep the baseline and fail closed.
-            if (!inspectedRoot) return false;
+            // No root or a matching geometry whose material cannot be read
+            // is uncertainty, not proof of restoration.
+            if (!inspectedRoot || geometryUnverifiable) return false;
             if (ownedTextureStillLive) return false;
+            static_cast<void>(matchingGeometryFound);
             // The current geometry is provider-owned, absent, or replaced by
             // another mod. In each case BCNG no longer owns a live TXST here.
             g_baselines.Forget(identity);
