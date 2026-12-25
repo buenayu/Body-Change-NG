@@ -64,6 +64,14 @@ int main() try
             "releasing one addon baseline discarded another target");
         Check(baselines.Forget(0x14U) && baselines.Empty(),
             "actor-wide native addon baseline cleanup failed");
+
+        Selections selections;
+        Selection selected;
+        selected.channel = Channel::futanari;
+        Check(selections.Publish(0x14U, selected), "native addon selection was not published");
+        const auto actors = selections.Actors();
+        Check(actors.size() == 1U && actors.front() == 0x14U,
+            "native addon actor enumeration missed an orphan selection");
     }
     struct Binding { std::array<std::string, 8> originalPaths, live; };
     std::array<Binding, 2> privateGraph;
