@@ -491,6 +491,19 @@ namespace
             bcn::overlay::kAlphaKey, bcn::overlay::kScalarIndex);
     }
 
+    [[nodiscard]] bool HasAnyNodeOverrides(const Interfaces& interfaces, RE::Actor* actor,
+        const bool female, const std::string& node)
+    {
+        for (std::uint8_t index{}; index < 8U; ++index) {
+            if (HasNodeOverride(interfaces, actor, female, node,
+                    bcn::overlay::kTextureKey, index)) return true;
+        }
+        return HasNodeOverride(interfaces, actor, female, node,
+                bcn::overlay::kTintKey, bcn::overlay::kScalarIndex) ||
+            HasNodeOverride(interfaces, actor, female, node,
+                bcn::overlay::kAlphaKey, bcn::overlay::kScalarIndex);
+    }
+
     bool FinalizeNodeProperties(RE::Actor* actor, std::string node, std::string packed,
         std::string previousPath, const std::uint32_t color, std::function<void()> committed)
     {
@@ -648,12 +661,13 @@ namespace
             // provider may have replaced it; relinquish without touching it.
             return true;
         }
-        RemoveExactNodeOverrides(interfaces, actor, Female(actor), *node);
+        const auto female = Female(actor);
+        RemoveExactNodeOverrides(interfaces, actor, female, *node);
         if (actor->Is3DLoaded()) RevertExactNode(interfaces, actor, area, *node, true);
-        // RaceMenu removal methods return void. Read the ownership evidence
-        // back before allowing the transaction to discard its recovery record.
-        return !NodeOwnedBySelection(interfaces, actor, Female(actor), *node,
-            selected.texturePath);
+        // RaceMenu removal methods return void. Read both the texture path and
+        // every BCNG-owned override key back before discarding recovery state.
+        return !HasAnyNodeOverrides(interfaces, actor, female, *node) &&
+            !NodeOwnedBySelection(interfaces, actor, female, *node, selected.texturePath);
     }
 
     void ClearPendingResetNow(RE::Actor* actor, const bcn::overlay::Area area)
