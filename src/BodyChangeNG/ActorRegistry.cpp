@@ -375,8 +375,9 @@ namespace
                 SKSE::log::warn("Body Change NG ignored cosave record {:08X} version {}", type, version);
             }
         }
-        if (recoveryIntent && recoveryMarker && recoveryActorSeen && recoveryActorsRead &&
-            recoveryFaceRead && recoveryTintRead) {
+        if (bcn::removal::RecoveryJournalComplete(recoveryIntentSeen, recoveryIntent,
+                recoveryMarker, recoveryActorSeen, recoveryActorsRead, recoveryFaceRead,
+                recoveryTintRead)) {
             if (bcn::Settings::Get().RemovalMode()) {
                 bcn::removal::RestoreRecoveryJournal(std::move(recovery));
                 SKSE::log::warn("BCNG loaded an interrupted removal recovery journal; Resume can restore the pre-removal choices");
