@@ -57,7 +57,7 @@ namespace
             if (baseline.touched) { pending.insert(baseline.actor); status.facePending = true; }
         }
         status.pendingActors = pending.size();
-        status.rebuildFailed = face_skin::HasFailedRebuildWork();
+        status.rebuildUnverified = face_skin::HasUnverifiedRebuildWork();
         const auto morphs = racemenu::RemainingOwnedMorphActors();
         status.morphsPending = !morphs || *morphs != 0U;
         status.nativeSkinPending = !native_skin::PrivateTexturesRestored();
