@@ -1163,6 +1163,14 @@ namespace bcn::face_skin
         std::scoped_lock lock(g_mutex);
         return !g_unverifiedRebuildActors.empty();
     }
+    std::vector<std::uint32_t> ActorsWithUnverifiedRebuildWork()
+    {
+        std::scoped_lock lock(g_mutex);
+        std::vector<std::uint32_t> result(g_unverifiedRebuildActors.begin(),
+            g_unverifiedRebuildActors.end());
+        std::ranges::sort(result);
+        return result;
+    }
     void RestoreBaselines(std::vector<Baseline> values)
     {
         std::scoped_lock lock(g_mutex);
