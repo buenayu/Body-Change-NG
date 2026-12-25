@@ -346,8 +346,17 @@ namespace
             }
         }
         if (recoveryMarker && recoveryActorSeen && recoveryActorsRead && recoveryTintRead) {
-            bcn::removal::RestoreRecoveryJournal(std::move(recovery));
-            SKSE::log::warn("BCNG loaded an interrupted removal recovery journal; Resume can restore the pre-removal choices");
+            if (bcn::Settings::Get().RemovalMode()) {
+                bcn::removal::RestoreRecoveryJournal(std::move(recovery));
+                SKSE::log::warn("BCNG loaded an interrupted removal recovery journal; Resume can restore the pre-removal choices");
+            } else {
+                // If removal mode was disabled after an interrupted save, restore
+                // the original selections before actor-load reconciliation begins.
+                bcn::ActorRegistry::Get().RestoreSnapshot(std::move(recovery.actors));
+                bcn::player_tint::RestorePersistedState(std::move(recovery.tint));
+                bcn::removal::ClearRecoveryJournal();
+                SKSE::log::warn("BCNG restored pre-removal appearance selections from the co-save recovery journal");
+            }
         } else if (recoveryMarker || recoveryActorSeen || recoveryTintRead || !recovery.actors.empty()) {
             SKSE::log::error("BCNG ignored an incomplete removal recovery journal");
         }
