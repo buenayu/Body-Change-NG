@@ -815,6 +815,20 @@ namespace bcn
         states_.insert_or_assign(state.actorFormID, std::move(state));
     }
 
+    void ActorRegistry::RestoreSnapshot(std::vector<ActorState> states)
+    {
+        std::unordered_map<std::uint32_t, ActorState> restored;
+        restored.reserve(states.size());
+        for (auto& state : states) {
+            if (state.actorFormID == 0U || !HasPersistentAppearance(state)) continue;
+            PrepareRestoredState(state);
+            restored.insert_or_assign(state.actorFormID, std::move(state));
+        }
+        std::scoped_lock lock(lock_);
+        states_.swap(restored);
+        ++sessionGeneration_;
+    }
+
     void ActorRegistry::ForgetTransient(const std::uint32_t actorFormID)
     {
         std::scoped_lock lock(lock_);
