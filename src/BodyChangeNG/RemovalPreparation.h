@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BodyChangeNG/ActorState.h"
+#include "BodyChangeNG/FaceSkinPolicy.h"
 #include "BodyChangeNG/PlayerTint.h"
 
 #include <cstddef>
@@ -26,6 +27,7 @@ namespace bcn::removal
     struct RecoveryJournal final
     {
         std::vector<ActorState> actors;
+        std::vector<face_skin::Baseline> faceBaselines;
         player_tint::PersistedState tint;
     };
 
