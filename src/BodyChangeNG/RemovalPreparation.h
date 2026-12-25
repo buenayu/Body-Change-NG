@@ -8,14 +8,14 @@ namespace bcn::removal
     struct Status {
         Phase phase{};
         std::size_t pendingActors{};
-        bool nativeSkinPending{}, nativeAddonPending{}, morphsPending{}, tintPending{}, facePending{}, rebuildFailed{};
+        bool nativeSkinPending{}, nativeAddonPending{}, morphsPending{}, tintPending{}, facePending{}, rebuildUnverified{};
         std::uint64_t epoch{};
     };
     [[nodiscard]] constexpr bool CleanupComplete(const Status& status)
     {
         return status.phase == Phase::running && !status.pendingActors &&
             !status.nativeSkinPending && !status.nativeAddonPending && !status.morphsPending &&
-            !status.tintPending && !status.facePending && !status.rebuildFailed;
+            !status.tintPending && !status.facePending && !status.rebuildUnverified;
     }
     [[nodiscard]] bool Begin();
     [[nodiscard]] Status Snapshot();
