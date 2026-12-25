@@ -102,6 +102,7 @@ namespace bcn::removal
             return !HasPersistentAppearance(actor);
         });
         std::ranges::sort(journal.actors, {}, &ActorState::actorFormID);
+        journal.faceBaselines = face_skin::SnapshotBaselines();
         journal.tint = player_tint::SnapshotPersistedState();
         std::scoped_lock lock(g_mutex);
         if (!g_recoveryJournal) g_recoveryJournal = std::move(journal);
