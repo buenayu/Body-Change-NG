@@ -21,9 +21,9 @@
 
 namespace
 {
-    void QueueTintTask(std::uint32_t actor, std::function<void()> work)
+    bool QueueTintTask(std::uint32_t actor, std::function<void()> work)
     {
-        bcn::frame_tasks::Queue(actor, std::move(work), 1,
+        return bcn::frame_tasks::Queue(actor, std::move(work), 1,
             bcn::appearance::WorkChannel::tintApply, true);
     }
     constexpr std::size_t kMaxAssets = 512;
@@ -673,6 +673,7 @@ namespace bcn::player_tint
         if (!tasks || !bcn::frame_tasks::Active()) return ApplyResult::noTaskInterface;
         const auto handle = player->GetHandle();
         const auto generation = g_tintGeneration.fetch_add(1U, std::memory_order_acq_rel) + 1U;
+        std::optional<CurrentTintState> committedIntent;
         if (commitPreview) {
             CurrentTintState committed{ .pack = pack };
             for (const auto& asset : selected) {
@@ -684,12 +685,13 @@ namespace bcn::player_tint
                     committed.layerOverrides[asset.layer] = { asset.id, *color };
                 }
             }
-            CommitIntent(std::move(committed));
+            committedIntent = std::move(committed);
         }
-        QueueTintTask(player->GetFormID(), [handle, assets = std::move(selected),
+        if (!QueueTintTask(player->GetFormID(), [handle, assets = std::move(selected),
                 drafts = std::move(layerDrafts), generation] {
             ApplyPackNow(handle, assets, generation, drafts);
-        });
+        })) return ApplyResult::noTaskInterface;
+        if (committedIntent) CommitIntent(std::move(*committedIntent));
         return ApplyResult::queued;
     }
 
@@ -718,10 +720,10 @@ namespace bcn::player_tint
         }
         if (!SKSE::GetTaskInterface() || !frame_tasks::Active()) return ApplyResult::noTaskInterface;
         const auto generation = g_tintGeneration.fetch_add(1U, std::memory_order_acq_rel) + 1U;
-        QueueTintTask(player->GetFormID(), [handle = player->GetHandle(),
+        if (!QueueTintTask(player->GetFormID(), [handle = player->GetHandle(),
                 assets = std::move(selected), layers = std::move(layers), generation] {
             ApplyPackNow(handle, assets, generation, layers);
-        });
+        })) return ApplyResult::noTaskInterface;
         return ApplyResult::queued;
     }
 
@@ -738,8 +740,7 @@ namespace bcn::player_tint
         const auto* tasks = SKSE::GetTaskInterface();
         if (!tasks || !bcn::frame_tasks::Active()) return ApplyResult::noTaskInterface;
         const auto handle = player->GetHandle();
-        if (commitPreview) CommitIntent({});
-        QueueTintTask(player->GetFormID(), [handle, generation] {
+        if (!QueueTintTask(player->GetFormID(), [handle, generation] {
             // Read backups on the game task, not on the UI submission frame.
             // If an older apply was already running, its original capture is
             // visible here and this newest default request can still undo it.
@@ -751,7 +752,8 @@ namespace bcn::player_tint
                 return;
             }
             RestoreAllNow(handle, backups, generation);
-        });
+        })) return ApplyResult::noTaskInterface;
+        if (commitPreview) CommitIntent({});
         return ApplyResult::queued;
     }
 
