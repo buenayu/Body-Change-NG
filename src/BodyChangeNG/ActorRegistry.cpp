@@ -37,6 +37,7 @@ namespace
     constexpr std::uint32_t kFaceRecord = 0x46434E49U;     // FCNI, independent of ASTR
     constexpr std::uint32_t kRemovalJournalRecord = 0x524D4A52U; // RMJR
     constexpr std::uint32_t kRemovalActorRecord = 0x524D4153U;   // RMAS
+    constexpr std::uint32_t kRemovalFaceRecord = 0x524D4643U;    // RMFC
     constexpr std::uint32_t kRemovalTintRecord = 0x524D544EU;    // RMTN
     constexpr std::uint32_t kRemovalJournalMagic = 0x524A4E4CU;  // RJNL
     constexpr std::uint32_t kActorRecordVersion = 6U;
@@ -190,6 +191,12 @@ namespace
                 }
                 return ok;
             });
+            bool faceSaved{};
+            if (output && output->OpenRecord(kRemovalFaceRecord, 1U)) {
+                faceSaved = bcn::face_skin::WriteBaselines(recovery->faceBaselines,
+                    [output](const auto& value) { return WriteValue(output, value); },
+                    [output](const std::string& value) { return value.size() <= kMaxStringLength && WriteString(output, value); });
+            }
             bool tintSaved{};
             if (output && output->OpenRecord(kRemovalTintRecord, kTintRecordVersion)) {
                 tintSaved = bcn::player_tint::WriteState(recovery->tint,
@@ -198,7 +205,7 @@ namespace
             }
             // Write the marker LAST. Partial journal records without this marker
             // are ignored on load.
-            if (!actorsSaved || !tintSaved || !output ||
+            if (!actorsSaved || !faceSaved || !tintSaved || !output ||
                 !output->OpenRecord(kRemovalJournalRecord, 1U) ||
                 !WriteValue(output, kRemovalJournalMagic)) {
                 SKSE::log::error("BCNG could not write a complete removal recovery journal");
@@ -309,6 +316,7 @@ namespace
         bool recoveryMarker{};
         bool recoveryActorSeen{};
         bool recoveryActorsRead{ true };
+        bool recoveryFaceRead{};
         bool recoveryTintRead{};
         std::uint32_t type{};
         std::uint32_t version{};
@@ -323,6 +331,18 @@ namespace
             } else if (type == kRemovalActorRecord && version == kActorRecordVersion) {
                 recoveryActorSeen = true;
                 recoveryActorsRead = LoadActorRecord(input, version, &recovery.actors) && recoveryActorsRead;
+            } else if (type == kRemovalFaceRecord && version == 1U) {
+                auto rows = bcn::face_skin::ReadBaselines(
+                    [input](auto& value) { return ReadValue(input, value); },
+                    [input](std::string& value) { return ReadString(input, value); });
+                if (rows) {
+                    std::erase_if(*rows, [input](auto& row) {
+                        return !input->ResolveFormID(row.actor, row.actor) ||
+                            !input->ResolveFormID(row.base, row.base);
+                    });
+                    recovery.faceBaselines = std::move(*rows);
+                    recoveryFaceRead = true;
+                }
             } else if (type == kRemovalTintRecord && version == kTintRecordVersion) {
                 recoveryTintRead = LoadTintRecord(input, version, &recovery.tint);
             } else if (type == kRemovalJournalRecord && version == 1U) {
@@ -345,7 +365,8 @@ namespace
                 SKSE::log::warn("Body Change NG ignored cosave record {:08X} version {}", type, version);
             }
         }
-        if (recoveryMarker && recoveryActorSeen && recoveryActorsRead && recoveryTintRead) {
+        if (recoveryMarker && recoveryActorSeen && recoveryActorsRead &&
+            recoveryFaceRead && recoveryTintRead) {
             if (bcn::Settings::Get().RemovalMode()) {
                 bcn::removal::RestoreRecoveryJournal(std::move(recovery));
                 SKSE::log::warn("BCNG loaded an interrupted removal recovery journal; Resume can restore the pre-removal choices");
@@ -353,11 +374,13 @@ namespace
                 // If removal mode was disabled after an interrupted save, restore
                 // the original selections before actor-load reconciliation begins.
                 bcn::ActorRegistry::Get().RestoreSnapshot(std::move(recovery.actors));
+                bcn::face_skin::RestoreBaselines(std::move(recovery.faceBaselines));
                 bcn::player_tint::RestorePersistedState(std::move(recovery.tint));
                 bcn::removal::ClearRecoveryJournal();
                 SKSE::log::warn("BCNG restored pre-removal appearance selections from the co-save recovery journal");
             }
-        } else if (recoveryMarker || recoveryActorSeen || recoveryTintRead || !recovery.actors.empty()) {
+        } else if (recoveryMarker || recoveryActorSeen || recoveryFaceRead ||
+            recoveryTintRead || !recovery.actors.empty()) {
             SKSE::log::error("BCNG ignored an incomplete removal recovery journal");
         }
         SKSE::log::info("Body Change NG loaded {} actor registry entries from the current save",
