@@ -35,6 +35,6 @@ namespace bcn::face_skin
     [[nodiscard]] std::vector<Baseline> SnapshotBaselines();
     [[nodiscard]] bool HasActiveWork();
     // Persistent fail-closed signal for a native 3D rebuild that was dispatched but not observed complete.
-    [[nodiscard]] bool HasFailedRebuildWork();
+    [[nodiscard]] bool HasUnverifiedRebuildWork();
     void RestoreBaselines(std::vector<Baseline> values);
 }
