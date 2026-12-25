@@ -28,6 +28,8 @@ namespace bcn::native_addon
     void Forget(std::uint32_t actor);
     [[nodiscard]] bool HasSelection(std::uint32_t actor, Channel channel);
     [[nodiscard]] bool HasAnyBaseline();
+    // Releases saved path evidence only when no live actor geometry still uses a BCNG-owned addon texture.
+    [[nodiscard]] bool PrivateTexturesRestored();
     [[nodiscard]] bool HasAnySelection();
     [[nodiscard]] std::string SourceDiffuseTexture(std::uint32_t actor, Channel channel,
         std::uint32_t armor, std::uint32_t addon, const RE::BSGeometry& geometry);
