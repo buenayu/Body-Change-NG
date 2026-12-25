@@ -18,7 +18,8 @@ namespace
 {
     [[nodiscard]] bcn::actor_settings_reset::Result QueueActorReset(
         RE::Actor* actor, const bool includeTint, const bool ownedMorphsOnly = false,
-        const bool resetSharedBase = false, const bool deferSelectionCommit = false)
+        const bool resetSharedBase = false, const bool deferSelectionCommit = false,
+        const bool forceFaceRebuild = false)
     {
         if (!actor || !actor->GetActorBase() || !bcn::frame_tasks::Active() ||
             !SKSE::GetTaskInterface() || bcn::runtime::ResolveGameBranch(REL::Module::get().version()) ==
@@ -32,7 +33,7 @@ namespace
         // can be committed after every required enqueue has succeeded.
         bool accepted = bcn::racemenu::QueueClearBodyChangeMorphs(actor, ownedMorphsOnly);
         accepted = (bcn::skin_application::QueueClear(actor,
-            bcn::skin_transaction::Mode::commit, resetSharedBase) ==
+            bcn::skin_transaction::Mode::commit, resetSharedBase, forceFaceRebuild) ==
             bcn::skin_application::ApplyResult::queued) && accepted;
 
         if (const auto* base = actor->GetActorBase();
@@ -83,7 +84,8 @@ namespace bcn::actor_settings_reset
         // On an unsupported game branch, do not attempt to guess layouts for
         // skin, overlay, tint, face or addon restoration. The narrow fallback is
         // admitted only when those systems have no saved or live BCNG state.
-        if (!face_skin::SnapshotBaselines().empty() || native_addon::HasAnyBaseline() ||
+        if (!face_skin::SnapshotBaselines().empty() || face_skin::HasUnverifiedRebuildWork() ||
+            native_addon::HasAnyBaseline() ||
             native_addon::HasAnySelection() || !native_skin::PrivateTexturesRestored()) return false;
         const auto tint = player_tint::SnapshotPersistedState();
         if (tint.pack || !tint.layers.empty() || !tint.backups.empty()) return false;
@@ -151,8 +153,15 @@ namespace bcn::actor_settings_reset
             if (state.actorFormID != 0U) actorIds.insert(state.actorFormID);
         }
         // Face and native addon ownership have independent saved/runtime
-        // records, including legacy or partially migrated actor records.
+        // records, including legacy or partially migrated actor records. A
+        // failed native rebuild may be the only remaining FaceGen recovery
+        // state, with no skin baseline or ActorRegistry entry.
         for (const auto& face : face_skin::SnapshotBaselines()) actorIds.insert(face.actor);
+        std::unordered_set<RE::FormID> unverifiedFaceRebuildActors;
+        for (const auto actor : face_skin::ActorsWithUnverifiedRebuildWork()) {
+            actorIds.insert(actor);
+            unverifiedFaceRebuildActors.insert(actor);
+        }
         for (const auto actor : native_skin::ActorsWithState()) actorIds.insert(actor);
         for (const auto actor : native_addon::ActorsWithState()) actorIds.insert(actor);
         if (auto* player = RE::PlayerCharacter::GetSingleton()) {
@@ -168,7 +177,8 @@ namespace bcn::actor_settings_reset
                 result.accepted = false;
                 continue;
             }
-            const auto queued = QueueActorReset(actor, true, ownedMorphsOnly, true, true);
+            const auto queued = QueueActorReset(actor, true, ownedMorphsOnly, true, true,
+                unverifiedFaceRebuildActors.contains(actorId));
             if (queued.accepted) actorsToCommit.push_back(actor);
             result.actors += queued.actors;
             // A batch is accepted only when every actor's required reset work
