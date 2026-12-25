@@ -45,7 +45,7 @@ namespace bcn::skin_application
     // becomes visible again after a clear.
     [[nodiscard]] ApplyResult QueueClear(RE::Actor* a_actor,
         skin_transaction::Mode mode = skin_transaction::Mode::commit,
-        bool a_resetSharedBase = false);
+        bool a_resetSharedBase = false, bool a_forceRefresh = false);
     [[nodiscard]] std::optional<std::string> CurrentProfileId(const RE::Actor* a_actor);
     // True only for actors whose skin was explicitly managed this session,
     // including an explicit Default Skin selection.
