@@ -633,15 +633,27 @@ namespace
     [[nodiscard]] bool RemoveExactOwnedOverlay(const Interfaces& interfaces,
         RE::Actor* actor, const bcn::overlay::Area area, const bcn::OverlayItemState& selected)
     {
-        if (!actor || selected.ownedSlot == bcn::overlay::kNoOwnedSlot ||
-            selected.texturePath.empty()) return false;
+        if (!actor) return false;
+        // Deferred selections never claimed a RaceMenu slot and need no native
+        // removal. They can be safely retired from the pending reset record.
+        if (selected.ownedSlot == bcn::overlay::kNoOwnedSlot ||
+            selected.texturePath.empty()) return true;
         const auto node = NodeName(interfaces, area, selected.ownedSlot);
-
-        if (!node || !NodeOwnedBySelection(interfaces, actor, Female(actor), *node,
-                selected.texturePath)) return false;
+        // An unavailable/invalid node format is not proof that ownership moved
+        // to another mod. Keep the reset pending rather than claiming success.
+        if (!node) return false;
+        if (!NodeOwnedBySelection(interfaces, actor, Female(actor), *node,
+                selected.texturePath)) {
+            // The exact owned value is no longer registered or live. Another
+            // provider may have replaced it; relinquish without touching it.
+            return true;
+        }
         RemoveExactNodeOverrides(interfaces, actor, Female(actor), *node);
         if (actor->Is3DLoaded()) RevertExactNode(interfaces, actor, area, *node, true);
-        return true;
+        // RaceMenu removal methods return void. Read the ownership evidence
+        // back before allowing the transaction to discard its recovery record.
+        return !NodeOwnedBySelection(interfaces, actor, Female(actor), *node,
+            selected.texturePath);
     }
 
     void ClearPendingResetNow(RE::Actor* actor, const bcn::overlay::Area area)
@@ -652,10 +664,16 @@ namespace
         if (!selected.useDefault || selected.items.empty()) return;
         const auto interfaces = InterfacesNow();
         if (!interfaces.overlay || !interfaces.override) return;
+        bool allRemoved = true;
         for (const auto& item : selected.items) {
-            // No matching stored/live path means this is now a foreign slot;
-            // relinquish our claim without changing that mod's registration.
-            static_cast<void>(RemoveExactOwnedOverlay(interfaces, actor, area, item));
+            // A foreign replacement is relinquished without being modified;
+            // a still-owned value or an unverifiable node keeps reset pending.
+            allRemoved = RemoveExactOwnedOverlay(interfaces, actor, area, item) && allRemoved;
+        }
+        if (!allRemoved) {
+            SKSE::log::warn("BCNG overlay reset not yet verified actor={:08X} area={}",
+                actor->GetFormID(), bcn::overlay::StableName(area));
+            return;
         }
         bcn::ActorRegistry::Get().CompleteOverlayReset(actor, area, selected.resetRevision);
     }
