@@ -23,8 +23,19 @@ namespace bcn::removal
             !status.nativeSkinPending && !status.nativeAddonPending && !status.morphsPending &&
             !status.tintPending && !status.facePending && !status.rebuildUnverified;
     }
+    struct RecoveryJournal final
+    {
+        std::vector<ActorState> actors;
+        player_tint::PersistedState tint;
+    };
+
+    [[nodiscard]] std::optional<RecoveryJournal> SnapshotRecoveryJournal();
+    void CaptureRecoveryJournal();
+    void RestoreRecoveryJournal(RecoveryJournal journal);
+    void ClearRecoveryJournal();
+
     [[nodiscard]] bool Begin();
     [[nodiscard]] Status Snapshot();
-    // Resuming does not restore erased selections. Rules are never deleted.
+    // A failed/incomplete removal restores the pre-removal actor and tint choices.
     [[nodiscard]] bool Resume();
 }
