@@ -1,5 +1,11 @@
 name: Build Body Change NG
 
+# Keep only the newest build for each branch. Rapid source-review commits
+# must not consume Windows runners on obsolete intermediate revisions.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
   push:
