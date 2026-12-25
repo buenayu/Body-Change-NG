@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace RE
 {
@@ -61,4 +62,6 @@ namespace bcn::native_skin
     // made after BCNG attached its clones is never overwritten.
     void ResetSessionState();
     [[nodiscard]] bool PrivateTexturesRestored();
+    // Actor references whose native cloned skin graph still requires Default restoration.
+    [[nodiscard]] std::vector<std::uint32_t> ActorsWithState();
 }
