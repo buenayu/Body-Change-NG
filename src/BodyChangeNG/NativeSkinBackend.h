@@ -31,7 +31,7 @@ namespace bcn::native_skin
     [[nodiscard]] SkinApplyResult QueueClear(RE::Actor* actor,
         std::function<void(RE::Actor*)> afterMutation = {},
         skin_transaction::Mode mode = skin_transaction::Mode::commit,
-        bool resetSharedBase = false);
+        bool resetSharedBase = false, bool forceRefresh = false);
     [[nodiscard]] std::optional<std::string> CurrentProfileId(const RE::Actor* actor);
     [[nodiscard]] bool HasTrackedSelection(const RE::Actor* actor);
     // A DDS replacement does not change the body's UV family. Only return
