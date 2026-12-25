@@ -34,6 +34,8 @@ namespace bcn::removal
     [[nodiscard]] std::optional<RecoveryJournal> SnapshotRecoveryJournal();
     void CaptureRecoveryJournal();
     void RestoreRecoveryJournal(RecoveryJournal journal);
+    void MarkRecoveryJournalInvalid();
+    [[nodiscard]] bool RecoveryJournalInvalid();
     void ClearRecoveryJournal();
 
     [[nodiscard]] bool Begin();
