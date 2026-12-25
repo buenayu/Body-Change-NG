@@ -20,6 +20,7 @@ namespace
     std::mutex g_mutex;
     bcn::removal::Status g_status;
     std::uint64_t g_revision{};
+    std::optional<bcn::removal::RecoveryJournal> g_recoveryJournal;
     using Clock = std::chrono::steady_clock;
 
     void Publish(bcn::removal::Status status, std::uint64_t revision)
@@ -71,6 +72,7 @@ namespace
             // cleanup. A failed/unloaded face must retain its co-save baseline.
             ActorRegistry::Get().Revert();
             player_tint::ResetPersistedState();
+            removal::ClearRecoveryJournal();
             status.phase = removal::Phase::ready;
         }
         Publish(status, revision);
@@ -82,6 +84,45 @@ namespace
 
 namespace bcn::removal
 {
+    std::optional<RecoveryJournal> SnapshotRecoveryJournal()
+    {
+        std::scoped_lock lock(g_mutex);
+        return g_recoveryJournal;
+    }
+
+    void CaptureRecoveryJournal()
+    {
+        {
+            std::scoped_lock lock(g_mutex);
+            if (g_recoveryJournal) return;
+        }
+        RecoveryJournal journal;
+        journal.actors = ActorRegistry::Get().SnapshotAll();
+        std::erase_if(journal.actors, [](const auto& actor) {
+            return !HasPersistentAppearance(actor);
+        });
+        std::ranges::sort(journal.actors, {}, &ActorState::actorFormID);
+        journal.tint = player_tint::SnapshotPersistedState();
+        std::scoped_lock lock(g_mutex);
+        if (!g_recoveryJournal) g_recoveryJournal = std::move(journal);
+    }
+
+    void RestoreRecoveryJournal(RecoveryJournal journal)
+    {
+        std::erase_if(journal.actors, [](const auto& actor) {
+            return actor.actorFormID == 0U || !HasPersistentAppearance(actor);
+        });
+        std::ranges::sort(journal.actors, {}, &ActorState::actorFormID);
+        std::scoped_lock lock(g_mutex);
+        g_recoveryJournal = std::move(journal);
+    }
+
+    void ClearRecoveryJournal()
+    {
+        std::scoped_lock lock(g_mutex);
+        g_recoveryJournal.reset();
+    }
+
     Status Snapshot()
     {
         const auto epoch = frame_tasks::Epoch();
@@ -97,6 +138,8 @@ namespace bcn::removal
             (unsupportedRuntime && !actor_settings_reset::CanRunBodyMorphOnlyRemoval())) return false;
         const auto previous = Snapshot();
         if (previous.phase == Phase::queued || previous.phase == Phase::running) return false;
+        const bool hadRecoveryJournal = SnapshotRecoveryJournal().has_value();
+        CaptureRecoveryJournal();
         const auto epoch = frame_tasks::Epoch();
         auto settings = Settings::Get().Snapshot();
         const auto wasRemoval = settings.removalMode;
@@ -105,6 +148,7 @@ namespace bcn::removal
         if (!Settings::Get().Save()) {
             settings.removalMode = wasRemoval;
             Settings::Get().Update(settings);
+            if (!hadRecoveryJournal) ClearRecoveryJournal();
             return false;
         }
         std::uint64_t revision;
@@ -143,9 +187,22 @@ namespace bcn::removal
             Settings::Get().Update(settings);
             return false;
         }
-        std::scoped_lock lock(g_mutex);
-        ++g_revision;
-        g_status = {};
+        if (auto recovery = SnapshotRecoveryJournal()) {
+            ActorRegistry::Get().RestoreSnapshot(std::move(recovery->actors));
+            player_tint::RestorePersistedState(std::move(recovery->tint));
+            // Restore visuals through the normal appearance queues. Any rejected
+            // live request leaves the restored co-save selection intact for the
+            // next actor-load reconciliation.
+            if (!actor_settings_reset::QueueSavedSelections()) {
+                SKSE::log::warn("BCNG resumed appearance selections but one or more live reapply tasks were not accepted");
+            }
+            ClearRecoveryJournal();
+        }
+        {
+            std::scoped_lock lock(g_mutex);
+            ++g_revision;
+            g_status = {};
+        }
         return true;
     }
 }
