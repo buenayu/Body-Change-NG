@@ -1,6 +1,12 @@
 #pragma once
+
+#include "BodyChangeNG/ActorState.h"
+#include "BodyChangeNG/PlayerTint.h"
+
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <vector>
 
 namespace bcn::removal
 {
