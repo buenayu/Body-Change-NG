@@ -369,19 +369,26 @@ namespace
         }, 1U, bcn::appearance::WorkChannel::maleGenitalSkinApply);
     }
 
-    void QueueMaleGenitalClear(RE::Actor* actor, const std::uint64_t generation)
+    bool QueueMaleGenitalClear(RE::Actor* actor, const std::uint64_t generation)
     {
         auto* base = actor ? actor->GetActorBase() : nullptr;
-        if (!base || base->GetSex() != RE::SEX::kMale) return;
-        // Clear desired runtime supply even while SOS/TNG is unequipped.
-        // Persistent selection is managed separately by ActorRegistry.
+        if (!base || base->GetSex() != RE::SEX::kMale) return true;
+        // A detached actor has no live geometry retaining the private TXST.
+        // Preserve its value-only baseline for the next native rebuild.
+        if (actor->Is3DLoaded()) {
+            const auto handle = actor->GetHandle();
+            if (!bcn::frame_tasks::Queue(actor->GetFormID(), [handle, generation] {
+                    RestoreAddonNativeNow(handle, generation, false);
+                }, 1U, bcn::appearance::WorkChannel::maleGenitalSkinApply)) {
+                return false;
+            }
+        }
+        // Publish Default only after the required restoration callback is
+        // admitted. The queued callback runs after this function returns.
         bcn::native_addon::Clear(actor->GetFormID());
         bcn::skin_session::ClearAddonReconciled(actor->GetFormID(),
             bcn::skin_session::AddonTextureChannel::maleGenitals);
-        const auto handle = actor->GetHandle();
-        bcn::frame_tasks::Queue(actor->GetFormID(), [handle, generation] {
-            RestoreAddonNativeNow(handle, generation, false);
-        }, 1U, bcn::appearance::WorkChannel::maleGenitalSkinApply);
+        return true;
     }
 }
 
@@ -466,7 +473,7 @@ namespace bcn::skin_application
         if (result == ApplyResult::queued && actor) {
             const auto generation = BeginSkinChange(actor->GetFormID());
             skin_session::TrackSkinSelection(actor->GetFormID(), {});
-            QueueMaleGenitalClear(actor, generation);
+            if (!QueueMaleGenitalClear(actor, generation)) return ApplyResult::noTaskInterface;
         }
         return result;
     }
