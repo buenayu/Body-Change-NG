@@ -2004,6 +2004,28 @@ namespace bcn::native_skin
         }
         return true;
     }
+    std::vector<std::uint32_t> ActorsWithState()
+    {
+        std::scoped_lock lock(g_lock);
+        std::vector<std::uint32_t> result;
+        for (const auto& [baseId, instance] : g_instances) {
+            bool pending = instance.skinAttached || instance.farSkinAttached;
+            for (const auto* graph : { &instance.skin, &instance.farSkin }) {
+                for (const auto& binding : graph->textures) {
+                    for (std::size_t index{}; index < binding.originalPaths.size(); ++index) {
+                        if (!bcn::asset_identity::Equal{}(
+                                TexturePath(binding.textureSet, index), binding.originalPaths[index])) {
+                            pending = true;
+                        }
+                    }
+                }
+            }
+            if (pending && instance.ownerActor != 0U) result.push_back(instance.ownerActor);
+        }
+        std::ranges::sort(result);
+        result.erase(std::unique(result.begin(), result.end()), result.end());
+        return result;
+    }
 
     void ResetSessionState()
     {
@@ -2015,13 +2037,17 @@ namespace bcn::native_skin
             g_playerSuspended = false;
             g_playerForeignOwner = false;
             for (auto& [baseId, instance] : g_instances) {
-                RestoreOwnedPointers(instance);
+                const bool restored = RestoreOwnedPointers(instance);
+                // Keep the actor reference when a private DDS could not be
+                // restored. A later removal/reset batch must still be able to
+                // queue a game-thread retry for this exact shared base.
+                if (restored) instance.ownerActor = 0U;
+                else SKSE::log::warn(
+                    "BCNG retained native skin recovery owner {:08X} for base {:08X}",
+                    instance.ownerActor, baseId);
                 // TESNPC and the private duplicate forms are game-data forms,
-                // not save-specific references.  Reuse the already allocated
-                // graph across save loads after clearing every selection and
-                // ownership marker; rebuilding one graph per load would leak
-                // duplicate forms for the lifetime of the Skyrim process.
-                instance.ownerActor = 0U;
+                // not save-specific references. Reuse the allocated graph;
+                // do not discard its retry owner while any texture is private.
                 instance.desiredProfileId.clear();
                 instance.desiredContentHash = 0;
                 instance.appliedProfileId.clear();
