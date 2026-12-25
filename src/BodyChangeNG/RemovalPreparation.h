@@ -24,6 +24,15 @@ namespace bcn::removal
             !status.nativeSkinPending && !status.nativeAddonPending && !status.morphsPending &&
             !status.tintPending && !status.facePending && !status.rebuildUnverified;
     }
+    [[nodiscard]] constexpr bool RecoveryJournalComplete(
+        bool intentSeen, bool intentValid, bool completionMarker,
+        bool actorRecordSeen, bool actorsDecoded, bool faceRecordDecoded,
+        bool tintRecordDecoded) noexcept
+    {
+        return intentSeen && intentValid && completionMarker && actorRecordSeen &&
+            actorsDecoded && faceRecordDecoded && tintRecordDecoded;
+    }
+
     struct RecoveryJournal final
     {
         std::vector<ActorState> actors;
