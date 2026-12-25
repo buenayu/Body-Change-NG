@@ -25,6 +25,7 @@
 #include <array>
 #include <cstring>
 #include <limits>
+#include <iterator>
 #include <ranges>
 #include <unordered_map>
 
@@ -205,22 +206,22 @@ namespace
         }
     }
 
-    void LoadActorRecord(SKSE::SerializationInterface* input, const std::uint32_t version,
+    bool LoadActorRecord(SKSE::SerializationInterface* input, const std::uint32_t version,
         std::vector<bcn::ActorState>* recoveryStates = nullptr)
     {
         std::uint32_t stringCount{};
-        if (!ReadValue(input, stringCount) || stringCount == 0U || stringCount > kMaxStrings) return;
+        if (!ReadValue(input, stringCount) || stringCount == 0U || stringCount > kMaxStrings) return false;
         std::vector<std::string> strings(stringCount);
-        for (auto& value : strings) if (!ReadString(input, value)) return;
+        for (auto& value : strings) if (!ReadString(input, value)) return false;
         std::uint32_t actorCount{};
-        if (!ReadValue(input, actorCount) || actorCount > kMaxActors) return;
+        if (!ReadValue(input, actorCount) || actorCount > kMaxActors) return false;
         std::vector<bcn::ActorState> loaded;
         loaded.reserve(actorCount);
         for (std::uint32_t index{}; index < actorCount; ++index) {
             std::optional<bcn::ActorState> decoded;
             if (version == kLegacyActorRecordVersion) {
                 SerializedActorStateV1 legacy;
-                if (!ReadValue(input, legacy)) return;
+                if (!ReadValue(input, legacy)) return false;
                 SerializedActorStateV2 source{
                     .actorFormID = legacy.actorFormID,
                     .baseLocalFormID = legacy.baseLocalFormID,
@@ -240,36 +241,39 @@ namespace
                 decoded = bcn::actor_serialization::Decode(source, strings);
             } else if (version == kPreviousActorRecordVersion) {
                 SerializedActorStateV2 source;
-                if (!ReadValue(input, source)) return;
+                if (!ReadValue(input, source)) return false;
                 if (!input->ResolveFormID(source.actorFormID, source.actorFormID)) continue;
                 decoded = bcn::actor_serialization::Decode(source, strings);
             } else if (version == kOverlayActorRecordVersion) {
                 SerializedActorStateV3 source;
-                if (!ReadValue(input, source)) return;
+                if (!ReadValue(input, source)) return false;
                 if (!input->ResolveFormID(source.actorFormID, source.actorFormID)) continue;
                 decoded = bcn::actor_serialization::Decode(source, strings);
             } else if (version == 4U) {
                 SerializedActorStateV4 source;
-                if (!ReadValue(input, source)) return;
+                if (!ReadValue(input, source)) return false;
                 if (!input->ResolveFormID(source.state.actorFormID, source.state.actorFormID)) continue;
                 decoded = bcn::actor_serialization::Decode(source, strings);
             } else if (version == kMultipleOverlayActorRecordVersion ||
                 version == kActorRecordVersion) {
                 SerializedActorStateV5 source;
-                if (!ReadValue(input, source)) return;
+                if (!ReadValue(input, source)) return false;
                 std::size_t itemCount{};
                 for (const auto count : source.overlayCounts) itemCount += count;
-                if (itemCount > kMaxOverlayItemsPerActor) return;
+                if (itemCount > kMaxOverlayItemsPerActor) return false;
                 std::vector<SerializedOverlayItemV5> overlayItems(itemCount);
-                for (auto& item : overlayItems) if (!ReadValue(input, item)) return;
+                for (auto& item : overlayItems) if (!ReadValue(input, item)) return false;
                 if (!input->ResolveFormID(source.state.actorFormID, source.state.actorFormID)) continue;
                 decoded = version == kActorRecordVersion ?
                     bcn::actor_serialization::DecodeV6(source, overlayItems, strings) :
                     bcn::actor_serialization::Decode(source, overlayItems, strings);
             } else {
-                return;
+                return false;
             }
-            if (!decoded) continue;
+            if (!decoded) {
+                if (recoveryStates) return false;
+                continue;
+            }
             loaded.push_back(std::move(*decoded));
         }
         if (recoveryStates) {
@@ -278,9 +282,10 @@ namespace
         } else {
             for (auto& state : loaded) bcn::ActorRegistry::Get().RestoreSerialized(std::move(state));
         }
+        return true;
     }
 
-    void LoadTintRecord(SKSE::SerializationInterface* input, const std::uint32_t version,
+    bool LoadTintRecord(SKSE::SerializationInterface* input, const std::uint32_t version,
         bcn::player_tint::PersistedState* recoveryTint = nullptr)
     {
         auto state = bcn::player_tint::ReadState(version,
@@ -289,7 +294,10 @@ namespace
         if (state) {
             if (recoveryTint) *recoveryTint = std::move(*state);
             else bcn::player_tint::RestorePersistedState(std::move(*state));
-        } else SKSE::log::warn("BCNG rejected a malformed player tint record");
+            return true;
+        }
+        SKSE::log::warn("BCNG rejected a malformed player tint record");
+        return false;
     }
 
     void LoadState(SKSE::SerializationInterface* input)
@@ -299,6 +307,8 @@ namespace
         bcn::removal::ClearRecoveryJournal();
         bcn::removal::RecoveryJournal recovery;
         bool recoveryMarker{};
+        bool recoveryActorSeen{};
+        bool recoveryActorsRead{ true };
         bool recoveryTintRead{};
         std::uint32_t type{};
         std::uint32_t version{};
@@ -309,12 +319,12 @@ namespace
                     version == kPreviousActorRecordVersion || version == kOverlayActorRecordVersion ||
                     version == 4U || version == kMultipleOverlayActorRecordVersion ||
                     version == kActorRecordVersion)) {
-                LoadActorRecord(input, version);
+                static_cast<void>(LoadActorRecord(input, version));
             } else if (type == kRemovalActorRecord && version == kActorRecordVersion) {
-                LoadActorRecord(input, version, &recovery.actors);
+                recoveryActorSeen = true;
+                recoveryActorsRead = LoadActorRecord(input, version, &recovery.actors) && recoveryActorsRead;
             } else if (type == kRemovalTintRecord && version == kTintRecordVersion) {
-                LoadTintRecord(input, version, &recovery.tint);
-                recoveryTintRead = true;
+                recoveryTintRead = LoadTintRecord(input, version, &recovery.tint);
             } else if (type == kRemovalJournalRecord && version == 1U) {
                 std::uint32_t magic{};
                 recoveryMarker = ReadValue(input, magic) && magic == kRemovalJournalMagic;
@@ -330,15 +340,15 @@ namespace
                     bcn::face_skin::RestoreBaselines(std::move(*rows));
                 } else SKSE::log::error("BCNG rejected malformed face baseline record");
             } else if (type == kTintRecord && (version == 1U || version == kTintRecordVersion)) {
-                LoadTintRecord(input, version);
+                static_cast<void>(LoadTintRecord(input, version));
             } else {
                 SKSE::log::warn("Body Change NG ignored cosave record {:08X} version {}", type, version);
             }
         }
-        if (recoveryMarker && recoveryTintRead) {
+        if (recoveryMarker && recoveryActorSeen && recoveryActorsRead && recoveryTintRead) {
             bcn::removal::RestoreRecoveryJournal(std::move(recovery));
             SKSE::log::warn("BCNG loaded an interrupted removal recovery journal; Resume can restore the pre-removal choices");
-        } else if (recoveryMarker || recoveryTintRead || !recovery.actors.empty()) {
+        } else if (recoveryMarker || recoveryActorSeen || recoveryTintRead || !recovery.actors.empty()) {
             SKSE::log::error("BCNG ignored an incomplete removal recovery journal");
         }
         SKSE::log::info("Body Change NG loaded {} actor registry entries from the current save",
@@ -352,6 +362,7 @@ namespace
         bcn::rendered_outfit::Reset();
         bcn::ActorRegistry::Get().Revert();
         bcn::player_tint::ResetPersistedState();
+        bcn::removal::ClearRecoveryJournal();
     }
 }
 
