@@ -502,6 +502,17 @@ namespace bcn::native_addon
     {
         return !g_selections.Empty();
     }
+    std::vector<std::uint32_t> ActorsWithState()
+    {
+        auto result = g_selections.Actors();
+        for (const auto& [identity, paths] : g_baselines.Snapshot()) {
+            static_cast<void>(paths);
+            result.push_back(identity.actor);
+        }
+        std::ranges::sort(result);
+        result.erase(std::unique(result.begin(), result.end()), result.end());
+        return result;
+    }
     std::string SourceDiffuseTexture(std::uint32_t actor, Channel channel,
         std::uint32_t armor, std::uint32_t addon, const RE::BSGeometry& geometry)
     {
