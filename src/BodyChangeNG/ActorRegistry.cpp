@@ -170,9 +170,43 @@ namespace
                 [output](const std::string& value) { return value.size() <= kMaxStringLength && WriteString(output, value); });
             if (!ok) SKSE::log::error("Body Change NG could not write its player tint cosave record");
         }
+
+        // The ordinary actor record may now contain Default sentinels. Keep the
+        // original actor/tint choices in a separate co-save journal so an
+        // interrupted removal can be resumed without losing its prior state.
+        if (const auto recovery = bcn::removal::SnapshotRecoveryJournal()) {
+            const auto actorsSaved = bcn::actor_serialization::WriteActorRecords(recovery->actors,
+                [output](const auto& strings, const auto& serialized) {
+                if (!output || !output->OpenRecord(kRemovalActorRecord, kActorRecordVersion)) return false;
+                const auto stringCount = static_cast<std::uint32_t>(strings.size());
+                const auto actorCount = static_cast<std::uint32_t>(serialized.size());
+                auto ok = WriteValue(output, stringCount);
+                for (const auto& value : strings) ok = WriteString(output, value) && ok;
+                ok = WriteValue(output, actorCount) && ok;
+                for (const auto& actor : serialized) {
+                    ok = WriteValue(output, actor.state) && ok;
+                    for (const auto& overlay : actor.overlays) ok = WriteValue(output, overlay) && ok;
+                }
+                return ok;
+            });
+            bool tintSaved{};
+            if (output && output->OpenRecord(kRemovalTintRecord, kTintRecordVersion)) {
+                tintSaved = bcn::player_tint::WriteState(recovery->tint,
+                    [output](const auto& value) { return WriteValue(output, value); },
+                    [output](const std::string& value) { return value.size() <= kMaxStringLength && WriteString(output, value); });
+            }
+            // Write the marker LAST. Partial journal records without this marker
+            // are ignored on load.
+            if (!actorsSaved || !tintSaved || !output ||
+                !output->OpenRecord(kRemovalJournalRecord, 1U) ||
+                !WriteValue(output, kRemovalJournalMagic)) {
+                SKSE::log::error("BCNG could not write a complete removal recovery journal");
+            }
+        }
     }
 
-    void LoadActorRecord(SKSE::SerializationInterface* input, const std::uint32_t version)
+    void LoadActorRecord(SKSE::SerializationInterface* input, const std::uint32_t version,
+        std::vector<bcn::ActorState>* recoveryStates = nullptr)
     {
         std::uint32_t stringCount{};
         if (!ReadValue(input, stringCount) || stringCount == 0U || stringCount > kMaxStrings) return;
