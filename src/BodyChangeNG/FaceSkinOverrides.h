@@ -34,5 +34,7 @@ namespace bcn::face_skin
         skin_transaction::Mode mode = skin_transaction::Mode::commit);
     [[nodiscard]] std::vector<Baseline> SnapshotBaselines();
     [[nodiscard]] bool HasActiveWork();
+    // Persistent fail-closed signal for a native 3D rebuild that was dispatched but not observed complete.
+    [[nodiscard]] bool HasFailedRebuildWork();
     void RestoreBaselines(std::vector<Baseline> values);
 }
