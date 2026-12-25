@@ -35,6 +35,7 @@ namespace
     constexpr std::uint32_t kActorRecord = 0x41535452U;    // ASTR
     constexpr std::uint32_t kTintRecord = 0x54494E54U;     // TINT
     constexpr std::uint32_t kFaceRecord = 0x46434E49U;     // FCNI, independent of ASTR
+    constexpr std::uint32_t kRemovalJournalIntentRecord = 0x524D4A49U; // RMJI
     constexpr std::uint32_t kRemovalJournalRecord = 0x524D4A52U; // RMJR
     constexpr std::uint32_t kRemovalActorRecord = 0x524D4153U;   // RMAS
     constexpr std::uint32_t kRemovalFaceRecord = 0x524D4643U;    // RMFC
@@ -177,6 +178,9 @@ namespace
         // original actor/tint choices in a separate co-save journal so an
         // interrupted removal can be resumed without losing its prior state.
         if (const auto recovery = bcn::removal::SnapshotRecoveryJournal()) {
+            const bool intentSaved = output &&
+                output->OpenRecord(kRemovalJournalIntentRecord, 1U) &&
+                WriteValue(output, kRemovalJournalMagic);
             const auto actorsSaved = bcn::actor_serialization::WriteActorRecords(recovery->actors,
                 [output](const auto& strings, const auto& serialized) {
                 if (!output || !output->OpenRecord(kRemovalActorRecord, kActorRecordVersion)) return false;
@@ -205,7 +209,7 @@ namespace
             }
             // Write the marker LAST. Partial journal records without this marker
             // are ignored on load.
-            if (!actorsSaved || !faceSaved || !tintSaved || !output ||
+            if (!intentSaved || !actorsSaved || !faceSaved || !tintSaved || !output ||
                 !output->OpenRecord(kRemovalJournalRecord, 1U) ||
                 !WriteValue(output, kRemovalJournalMagic)) {
                 SKSE::log::error("BCNG could not write a complete removal recovery journal");
@@ -313,6 +317,7 @@ namespace
         bcn::player_tint::ResetPersistedState();
         bcn::removal::ClearRecoveryJournal();
         bcn::removal::RecoveryJournal recovery;
+        bool recoveryIntent{};
         bool recoveryMarker{};
         bool recoveryActorSeen{};
         bool recoveryActorsRead{ true };
@@ -345,6 +350,9 @@ namespace
                 }
             } else if (type == kRemovalTintRecord && version == kTintRecordVersion) {
                 recoveryTintRead = LoadTintRecord(input, version, &recovery.tint);
+            } else if (type == kRemovalJournalIntentRecord && version == 1U) {
+                std::uint32_t magic{};
+                recoveryIntent = ReadValue(input, magic) && magic == kRemovalJournalMagic;
             } else if (type == kRemovalJournalRecord && version == 1U) {
                 std::uint32_t magic{};
                 recoveryMarker = ReadValue(input, magic) && magic == kRemovalJournalMagic;
@@ -365,7 +373,7 @@ namespace
                 SKSE::log::warn("Body Change NG ignored cosave record {:08X} version {}", type, version);
             }
         }
-        if (recoveryMarker && recoveryActorSeen && recoveryActorsRead &&
+        if (recoveryIntent && recoveryMarker && recoveryActorSeen && recoveryActorsRead &&
             recoveryFaceRead && recoveryTintRead) {
             if (bcn::Settings::Get().RemovalMode()) {
                 bcn::removal::RestoreRecoveryJournal(std::move(recovery));
@@ -379,8 +387,8 @@ namespace
                 bcn::removal::ClearRecoveryJournal();
                 SKSE::log::warn("BCNG restored pre-removal appearance selections from the co-save recovery journal");
             }
-        } else if (recoveryMarker || recoveryActorSeen || recoveryFaceRead ||
-            recoveryTintRead || !recovery.actors.empty()) {
+        } else if (recoveryIntent || recoveryMarker || recoveryActorSeen ||
+            recoveryFaceRead || recoveryTintRead || !recovery.actors.empty()) {
             SKSE::log::error("BCNG ignored an incomplete removal recovery journal");
         }
         SKSE::log::info("Body Change NG loaded {} actor registry entries from the current save",
