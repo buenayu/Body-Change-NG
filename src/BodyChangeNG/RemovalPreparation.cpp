@@ -21,6 +21,7 @@ namespace
     bcn::removal::Status g_status;
     std::uint64_t g_revision{};
     std::optional<bcn::removal::RecoveryJournal> g_recoveryJournal;
+    bool g_recoveryJournalInvalid{};
     using Clock = std::chrono::steady_clock;
 
     void Publish(bcn::removal::Status status, std::uint64_t revision)
@@ -116,12 +117,28 @@ namespace bcn::removal
         std::ranges::sort(journal.actors, {}, &ActorState::actorFormID);
         std::scoped_lock lock(g_mutex);
         g_recoveryJournal = std::move(journal);
+        g_recoveryJournalInvalid = false;
+    }
+
+    void MarkRecoveryJournalInvalid()
+    {
+        std::scoped_lock lock(g_mutex);
+        g_recoveryJournal.reset();
+        g_recoveryJournalInvalid = true;
+        SKSE::log::error("BCNG removal recovery journal is incomplete; Resume and new removal are blocked to protect saved appearance choices");
+    }
+
+    bool RecoveryJournalInvalid()
+    {
+        std::scoped_lock lock(g_mutex);
+        return g_recoveryJournalInvalid;
     }
 
     void ClearRecoveryJournal()
     {
         std::scoped_lock lock(g_mutex);
         g_recoveryJournal.reset();
+        g_recoveryJournalInvalid = false;
     }
 
     Status Snapshot()
@@ -133,6 +150,7 @@ namespace bcn::removal
 
     bool Begin()
     {
+        if (RecoveryJournalInvalid()) return false;
         const auto unsupportedRuntime =
             runtime::ResolveGameBranch(REL::Module::get().version()) == runtime::GameBranch::unsupported;
         if (!frame_tasks::Active() || !SKSE::GetTaskInterface() || !racemenu::IsReady() ||
@@ -177,6 +195,7 @@ namespace bcn::removal
 
     bool Resume()
     {
+        if (RecoveryJournalInvalid()) return false;
         const auto state = Snapshot();
         if (state.phase == Phase::queued || state.phase == Phase::running ||
             frame_tasks::HasWork() || face_skin::HasActiveWork()) return false;
