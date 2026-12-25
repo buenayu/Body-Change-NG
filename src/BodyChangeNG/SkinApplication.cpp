@@ -459,7 +459,8 @@ namespace bcn::skin_application
         return result;
     }
 
-    ApplyResult QueueClear(RE::Actor* actor, skin_transaction::Mode mode, bool resetSharedBase)
+    ApplyResult QueueClear(RE::Actor* actor, skin_transaction::Mode mode,
+        bool resetSharedBase, bool forceRefresh)
     {
         if (actor && !actor->Is3DLoaded() && !Settings::Get().RemovalMode() &&
             !skin_transaction::RestoresPreview(mode)) {
@@ -469,7 +470,8 @@ namespace bcn::skin_application
             return mode == skin_transaction::Mode::commit ? ApplyResult::queued : ApplyResult::actor3DUnavailable;
         }
         const auto result = native_skin::QueueClear(actor,
-            [](RE::Actor* refreshed) { RefreshNativeSkin3D(refreshed); }, mode, resetSharedBase);
+            [](RE::Actor* refreshed) { RefreshNativeSkin3D(refreshed); }, mode,
+            resetSharedBase, forceRefresh);
         if (result == ApplyResult::queued && actor) {
             const auto generation = BeginSkinChange(actor->GetFormID());
             skin_session::TrackSkinSelection(actor->GetFormID(), {});
