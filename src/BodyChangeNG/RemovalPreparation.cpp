@@ -190,6 +190,7 @@ namespace bcn::removal
         }
         if (auto recovery = SnapshotRecoveryJournal()) {
             ActorRegistry::Get().RestoreSnapshot(std::move(recovery->actors));
+            face_skin::RestoreBaselines(std::move(recovery->faceBaselines));
             player_tint::RestorePersistedState(std::move(recovery->tint));
             // Restore visuals through the normal appearance queues. Any rejected
             // live request leaves the restored co-save selection intact for the
