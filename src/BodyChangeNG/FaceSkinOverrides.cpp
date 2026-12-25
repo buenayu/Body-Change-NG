@@ -27,6 +27,7 @@
 #include <memory>
 #include <mutex>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace
@@ -60,6 +61,7 @@ namespace
     };
     std::mutex g_mutex;
     std::unordered_map<std::uint32_t, Request> g_requests;
+    std::unordered_set<std::uint32_t> g_failedRebuildActors;
     std::vector<Baseline> g_baselines;
     std::uint64_t g_epoch{ 1 }, g_generation{};
     struct PreviewObservation
@@ -680,6 +682,7 @@ namespace
             const auto it = g_requests.find(actorId);
             if (g_epoch != epoch || it == g_requests.end() || it->second.rebuildTicket != ticket) return;
             auto& request = it->second;
+            g_failedRebuildActors.insert(actorId);
             request.rebuild.Cancel();
             request.rebuildDispatch = {};
             request.nativeReturned = request.checkQueued = false;
@@ -1036,6 +1039,7 @@ namespace bcn::face_skin
             std::scoped_lock lock(g_mutex);
             capacityExceeded = !g_requests.contains(actor->GetFormID()) && g_requests.size() >= kMaxBaselines;
             if (!capacityExceeded) {
+                g_failedRebuildActors.erase(actor->GetFormID());
                 auto& request = g_requests[actor->GetFormID()];
                 request.handle = actor->GetHandle();
                 request.rebuildDispatch = std::move(dispatch);
@@ -1046,8 +1050,14 @@ namespace bcn::face_skin
             }
         }
         if (capacityExceeded) {
-            // No face work exists for this actor, so there is nothing to drain.
-            static_cast<void>(dispatch());
+            // No request slot is available to monitor this rebuild. The direct
+            // dispatch is acceptable only when the native rebuild call succeeds.
+            bool dispatched{};
+            try { dispatched = dispatch(); } catch (...) { dispatched = false; }
+            if (!dispatched) {
+                std::scoped_lock lock(g_mutex);
+                g_failedRebuildActors.insert(actor->GetFormID());
+            }
             return;
         }
         Pump(actor->GetFormID());
@@ -1107,6 +1117,7 @@ namespace bcn::face_skin
         ++g_epoch;
         g_preview = {};
         decltype(g_requests){}.swap(g_requests);
+        g_failedRebuildActors.clear();
         if (!preserveBaselines) decltype(g_baselines){}.swap(g_baselines);
     }
     void Forget(std::uint32_t actor)
@@ -1114,6 +1125,7 @@ namespace bcn::face_skin
         bcn::face_preview::Restore(actor);
         std::scoped_lock lock(g_mutex);
         g_requests.erase(actor);
+        g_failedRebuildActors.erase(actor);
         if (g_preview.actor == actor) g_preview = {};
         // Cell detach discards jobs, not the original appearance needed by Default.
     }
@@ -1145,6 +1157,11 @@ namespace bcn::face_skin
         return std::ranges::any_of(g_requests, [](const auto& item) {
             return item.second.running || item.second.rebuild.Blocked() || item.second.eventTaskQueued;
         });
+    }
+    bool HasFailedRebuildWork()
+    {
+        std::scoped_lock lock(g_mutex);
+        return !g_failedRebuildActors.empty();
     }
     void RestoreBaselines(std::vector<Baseline> values)
     {
