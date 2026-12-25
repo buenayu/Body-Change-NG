@@ -196,6 +196,17 @@ namespace bcn::native_addon
             std::scoped_lock lock(mutex_);
             return selections_.empty();
         }
+        [[nodiscard]] std::vector<std::uint32_t> Actors() const
+        {
+            std::scoped_lock lock(mutex_);
+            std::vector<std::uint32_t> result;
+            result.reserve(selections_.size());
+            for (const auto& [actor, selection] : selections_) {
+                static_cast<void>(selection);
+                result.push_back(actor);
+            }
+            return result;
+        }
         void Reset()
         {
             std::scoped_lock lock(mutex_);
