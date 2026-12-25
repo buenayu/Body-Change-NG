@@ -435,6 +435,61 @@ namespace bcn::native_addon
     {
         return !g_baselines.Empty();
     }
+    bool PrivateTexturesRestored()
+    {
+        // Baselines are value-only recovery evidence. A loaded actor keeps one
+        // until every matching live genital geometry has stopped referencing
+        // a BCNG cache path; a detached/deleted actor has no live geometry to
+        // retain the private TXST, so that actor's evidence can be retired.
+        for (const auto& [identity, paths] : g_baselines.Snapshot()) {
+            static_cast<void>(paths);
+            auto* actor = RE::TESForm::LookupByID<RE::Actor>(identity.actor);
+            if (!actor || !actor->Is3DLoaded()) {
+                g_baselines.Forget(identity);
+                continue;
+            }
+
+            bool inspectedRoot{};
+            bool ownedTextureStillLive{};
+            for (const bool firstPerson : { false, true }) {
+                auto* root = actor->Get3D(firstPerson);
+                if (!root) continue;
+                inspectedRoot = true;
+                RE::BSVisit::TraverseScenegraphGeometries(root, [&](RE::BSGeometry* geometry) {
+                    if (!geometry || !bcn::asset_identity::NameEqual{}(
+                            geometry->name.c_str(), identity.node)) {
+                        return RE::BSVisit::BSVisitControl::kContinue;
+                    }
+                    auto* shader = geometry->lightingShaderProp_cast();
+                    auto* material = shader ?
+                        static_cast<RE::BSLightingShaderMaterialBase*>(shader->material) : nullptr;
+                    auto* textures = bcn::skin_target::StableTextureSet(material);
+                    if (!textures) return RE::BSVisit::BSVisitControl::kContinue;
+                    for (std::size_t index{}; index < 8U; ++index) {
+                        const auto* path = textures->GetTexturePath(
+                            static_cast<RE::BSTextureSet::Texture>(index));
+                        const auto normalized = NativePath(path ? path : "");
+                        if (!normalized.empty() &&
+                            bcn::skin_texture::ownership::IsOwnedTexturePath(normalized)) {
+                            ownedTextureStillLive = true;
+                            return RE::BSVisit::BSVisitControl::kStop;
+                        }
+                    }
+                    return RE::BSVisit::BSVisitControl::kContinue;
+                });
+                if (ownedTextureStillLive) break;
+            }
+
+            // No root means we cannot distinguish a detached scene from a
+            // transiently unavailable 3D. Keep the baseline and fail closed.
+            if (!inspectedRoot) return false;
+            if (ownedTextureStillLive) return false;
+            // The current geometry is provider-owned, absent, or replaced by
+            // another mod. In each case BCNG no longer owns a live TXST here.
+            g_baselines.Forget(identity);
+        }
+        return g_baselines.Empty();
+    }
     bool HasAnySelection()
     {
         return !g_selections.Empty();
