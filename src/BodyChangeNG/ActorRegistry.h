@@ -105,6 +105,8 @@ namespace bcn
         // Serialization entry point. Records are still base-identity validated
         // before any caller can use them for a live actor.
         void RestoreSerialized(ActorState a_state);
+        // Atomically replaces the live registry with a pre-removal save snapshot.
+        void RestoreSnapshot(std::vector<ActorState> a_states);
 
         void Revert();
         [[nodiscard]] std::size_t Size() const;
