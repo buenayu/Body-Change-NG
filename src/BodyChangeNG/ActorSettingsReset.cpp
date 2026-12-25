@@ -116,6 +116,60 @@ namespace bcn::actor_settings_reset
         return QueueActorReset(actor, true);
     }
 
+    bool QueueSavedSelections()
+    {
+        bool accepted = true;
+        const auto states = ActorRegistry::Get().SnapshotAll();
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        for (const auto& state : states) {
+            auto* actor = RE::TESForm::LookupByID<RE::Actor>(state.actorFormID);
+            // Unloaded/deleted references are restored by the ordinary actor-load
+            // path from the now-restored co-save selection.
+            if (!actor || !actor->Is3DLoaded()) continue;
+
+            if (state.body.selection.useDefault) {
+                accepted = racemenu::QueueClearBodyChangeMorphs(actor, true) && accepted;
+            } else if (!state.body.selection.selectedId.empty()) {
+                accepted = racemenu::QueueApply(actor, state.body.selection.selectedId,
+                    racemenu::ApplyMode::commit) == racemenu::ApplyResult::queued && accepted;
+            }
+
+            if (state.skin.selection.useDefault) {
+                accepted = skin_application::QueueClear(actor) ==
+                    skin_application::ApplyResult::queued && accepted;
+            } else if (!state.skin.selection.selectedId.empty()) {
+                accepted = skin_application::QueueApply(actor, state.skin.selection.selectedId,
+                    skin_transaction::Mode::commit, state.skin.selection.manual ?
+                        skin_transaction::Selection::direct : skin_transaction::Selection::automatic) ==
+                    skin_application::ApplyResult::queued && accepted;
+            }
+
+            if (state.futanari.useDefault) {
+                accepted = skin_application::QueueClearFutanari(actor,
+                    skin_application::FutanariSelectionMode::restore) ==
+                    skin_application::ApplyResult::queued && accepted;
+            } else if (!state.futanari.selectedSkinId.empty()) {
+                accepted = skin_application::QueueApplyFutanari(actor, state.futanari.selectedSkinId,
+                    skin_application::FutanariSelectionMode::restore) ==
+                    skin_application::ApplyResult::queued && accepted;
+            }
+
+            overlay::QueueReapplySaved(actor);
+            skin_application::QueueReapplyCurrentMaleGenitals(actor, true);
+            skin_application::QueueReapplyCurrentFutanari(actor, true);
+        }
+
+        if (player && player->Is3DLoaded()) {
+            const auto tint = player_tint::SnapshotPersistedState();
+            if (tint.pack || !tint.layers.empty() || !tint.backups.empty()) {
+                const auto result = player_tint::QueueReapplyCurrent();
+                if (result != player_tint::ApplyResult::queued &&
+                    result != player_tint::ApplyResult::unavailable) accepted = false;
+            }
+        }
+        return accepted;
+    }
+
     Result QueueAll(const bool ownedMorphsOnly)
     {
         if (!frame_tasks::Active() || !SKSE::GetTaskInterface()) return {};
