@@ -11,8 +11,12 @@
 #include "BodyChangeNG/RuntimeCompatibility.h"
 #include "BodyChangeNG/Settings.h"
 
+#include <SKSE/Logger.h>
+
+#include <algorithm>
 #include <chrono>
 #include <mutex>
+#include <ranges>
 #include <unordered_set>
 
 namespace
