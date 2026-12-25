@@ -1482,7 +1482,8 @@ namespace
 
     void ClearNow(RE::ActorHandle handle, const RE::FormID baseId,
         const std::uint64_t generation,
-        std::function<void(RE::Actor*)> afterMutation, bcn::skin_transaction::Mode mode)
+        std::function<void(RE::Actor*)> afterMutation, bcn::skin_transaction::Mode mode,
+        const bool forceRefresh)
     {
         const auto actor = handle.get();
         if (!actor || !RequestStillCurrent(baseId, generation, {})) return;
@@ -1496,6 +1497,7 @@ namespace
         // Coalesced Default requests retain EVERY reference's independent
         // face cleanup. Only the first body detachment refreshes shared 3D.
         const auto refreshBody = instance.skinAttached || instance.farSkinAttached;
+        const auto refreshAfterClear = refreshBody || forceRefresh;
         const auto completionGeneration = instance.generation;
         const auto bodyRestored = RestoreOwnedPointers(instance);
         if (bodyRestored) instance.appliedProfileId.clear();
@@ -1509,9 +1511,9 @@ namespace
         lock.unlock();
         bcn::face_skin::Clear(actor.get(), [handle, baseId, completionGeneration, mode, completed, afterMutation, bodyRestored](bool success) {
             CompleteMutation(handle, baseId, completionGeneration, {}, mode, completed, afterMutation, bodyRestored && success);
-        }, refreshBody && static_cast<bool>(afterMutation) && actor->Is3DLoaded(), mode,
+        }, refreshAfterClear && static_cast<bool>(afterMutation) && actor->Is3DLoaded(), mode,
             bcn::Settings::Get().RemovalMode() || bcn::skin_transaction::RestoresPreview(mode));
-        if (refreshBody) RefreshLoadedActors(actor.get(), afterMutation);
+        if (refreshAfterClear) RefreshLoadedActors(actor.get(), afterMutation);
     }
 
     [[nodiscard]] std::vector<bcn::runtime_assets::TexturePreparation> Preparations(
@@ -1765,7 +1767,8 @@ namespace bcn::native_skin
     }
 
     SkinApplyResult QueueClear(RE::Actor* actor,
-        std::function<void(RE::Actor*)> afterMutation, skin_transaction::Mode mode, bool resetSharedBase)
+        std::function<void(RE::Actor*)> afterMutation, skin_transaction::Mode mode,
+        bool resetSharedBase, bool forceRefresh)
     {
         if (!frame_tasks::Active()) return SkinApplyResult::noTaskInterface;
         if (!actor) return SkinApplyResult::invalidActor;
@@ -1809,9 +1812,9 @@ namespace bcn::native_skin
         }
         const auto handle = actor->GetHandle();
         const auto restoring = skin_transaction::RestoresPreview(mode);
-        auto work = [handle, baseId, generation, mode,
+        auto work = [handle, baseId, generation, mode, forceRefresh,
                 afterMutation = std::move(afterMutation)]() mutable {
-                ClearNow(handle, baseId, generation, std::move(afterMutation), mode);
+                ClearNow(handle, baseId, generation, std::move(afterMutation), mode, forceRefresh);
             };
         const auto queued = restoring ? frame_tasks::QueueRestoration(actorId, std::move(work)) :
             frame_tasks::Queue(actorId, std::move(work), 1U, appearance::WorkChannel::skinApply);
