@@ -296,6 +296,10 @@ namespace
     {
         bcn::ActorRegistry::Get().Revert();
         bcn::player_tint::ResetPersistedState();
+        bcn::removal::ClearRecoveryJournal();
+        bcn::removal::RecoveryJournal recovery;
+        bool recoveryMarker{};
+        bool recoveryTintRead{};
         std::uint32_t type{};
         std::uint32_t version{};
         std::uint32_t length{};
@@ -306,6 +310,14 @@ namespace
                     version == 4U || version == kMultipleOverlayActorRecordVersion ||
                     version == kActorRecordVersion)) {
                 LoadActorRecord(input, version);
+            } else if (type == kRemovalActorRecord && version == kActorRecordVersion) {
+                LoadActorRecord(input, version, &recovery.actors);
+            } else if (type == kRemovalTintRecord && version == kTintRecordVersion) {
+                LoadTintRecord(input, version, &recovery.tint);
+                recoveryTintRead = true;
+            } else if (type == kRemovalJournalRecord && version == 1U) {
+                std::uint32_t magic{};
+                recoveryMarker = ReadValue(input, magic) && magic == kRemovalJournalMagic;
             } else if (type == kFaceRecord && version == 1U) {
                 auto rows = bcn::face_skin::ReadBaselines(
                     [input](auto& value) { return ReadValue(input, value); },
@@ -322,6 +334,12 @@ namespace
             } else {
                 SKSE::log::warn("Body Change NG ignored cosave record {:08X} version {}", type, version);
             }
+        }
+        if (recoveryMarker && recoveryTintRead) {
+            bcn::removal::RestoreRecoveryJournal(std::move(recovery));
+            SKSE::log::warn("BCNG loaded an interrupted removal recovery journal; Resume can restore the pre-removal choices");
+        } else if (recoveryMarker || recoveryTintRead || !recovery.actors.empty()) {
+            SKSE::log::error("BCNG ignored an incomplete removal recovery journal");
         }
         SKSE::log::info("Body Change NG loaded {} actor registry entries from the current save",
             bcn::ActorRegistry::Get().Size());
