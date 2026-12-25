@@ -4,6 +4,7 @@
 #include "BodyChangeNG/ActorStateSerialization.h"
 #include "BodyChangeNG/ActorRecordBatches.h"
 #include "BodyChangeNG/PlayerTintSerialization.h"
+#include "BodyChangeNG/RemovalPreparation.h"
 #include "BodyChangeNG/FrameTasks.h"
 #include "BodyChangeNG/RenderedOutfit.h"
 #include "BodyChangeNG/FaceSkinOverrides.h"
@@ -33,6 +34,10 @@ namespace
     constexpr std::uint32_t kActorRecord = 0x41535452U;    // ASTR
     constexpr std::uint32_t kTintRecord = 0x54494E54U;     // TINT
     constexpr std::uint32_t kFaceRecord = 0x46434E49U;     // FCNI, independent of ASTR
+    constexpr std::uint32_t kRemovalJournalRecord = 0x524D4A52U; // RMJR
+    constexpr std::uint32_t kRemovalActorRecord = 0x524D4153U;   // RMAS
+    constexpr std::uint32_t kRemovalTintRecord = 0x524D544EU;    // RMTN
+    constexpr std::uint32_t kRemovalJournalMagic = 0x524A4E4CU;  // RJNL
     constexpr std::uint32_t kActorRecordVersion = 6U;
     constexpr std::uint32_t kMultipleOverlayActorRecordVersion = 5U;
     constexpr std::uint32_t kOverlayActorRecordVersion = 3U;
