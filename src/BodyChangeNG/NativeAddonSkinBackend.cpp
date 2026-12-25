@@ -11,6 +11,7 @@
 #include <RE/B/BSLightingShaderMaterialFacegenTint.h>
 #include <RE/B/BSLightingShaderProperty.h>
 #include <RE/B/BipedAnim.h>
+#include <RE/B/BSVisit.h>
 #include <RE/C/ConcreteFormFactory.h>
 #include <SKSE/Trampoline.h>
 #include <SKSE/Logger.h>
