@@ -2,6 +2,7 @@
 #include "BodyChangeNG/SkinTransactionPolicy.h"
 #include "BodyChangeNG/FaceSkinPolicy.h"
 #include "BodyChangeNG/NativeSkinOwnership.h"
+#include "BodyChangeNG/NativeAddonPolicy.h"
 #include <array>
 #include <iostream>
 #include <stdexcept>
@@ -48,6 +49,21 @@ int main() try
             status.phase = phase;
             Check(!CleanupComplete(status), "unverified state reported ready");
         }
+    }
+    {
+        using namespace bcn::native_addon;
+        Baselines baselines;
+        Paths original;
+        original.fill("provider/original.dds");
+        const BaselineIdentity first{ 0x14U, 0x100U, 0x200U, Channel::futanari, "GenitalNode" };
+        const BaselineIdentity second{ 0x14U, 0x100U, 0x201U, Channel::futanari, "GenitalNode" };
+        Check(baselines.Put(first, original), "native addon baseline was not retained");
+        Check(baselines.Put(second, original), "second addon baseline was not retained");
+        Check(baselines.Forget(first), "exact native addon baseline was not released");
+        Check(baselines.Snapshot().size() == 1U && !baselines.Empty(),
+            "releasing one addon baseline discarded another target");
+        Check(baselines.Forget(0x14U) && baselines.Empty(),
+            "actor-wide native addon baseline cleanup failed");
     }
     struct Binding { std::array<std::string, 8> originalPaths, live; };
     std::array<Binding, 2> privateGraph;
