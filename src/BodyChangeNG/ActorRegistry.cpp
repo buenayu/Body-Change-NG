@@ -317,6 +317,7 @@ namespace
         bcn::player_tint::ResetPersistedState();
         bcn::removal::ClearRecoveryJournal();
         bcn::removal::RecoveryJournal recovery;
+        bool recoveryIntentSeen{};
         bool recoveryIntent{};
         bool recoveryMarker{};
         bool recoveryActorSeen{};
@@ -351,6 +352,7 @@ namespace
             } else if (type == kRemovalTintRecord && version == kTintRecordVersion) {
                 recoveryTintRead = LoadTintRecord(input, version, &recovery.tint);
             } else if (type == kRemovalJournalIntentRecord && version == 1U) {
+                recoveryIntentSeen = true;
                 std::uint32_t magic{};
                 recoveryIntent = ReadValue(input, magic) && magic == kRemovalJournalMagic;
             } else if (type == kRemovalJournalRecord && version == 1U) {
@@ -387,8 +389,8 @@ namespace
                 bcn::removal::ClearRecoveryJournal();
                 SKSE::log::warn("BCNG restored pre-removal appearance selections from the co-save recovery journal");
             }
-        } else if (recoveryIntent || recoveryMarker || recoveryActorSeen ||
-            recoveryFaceRead || recoveryTintRead || !recovery.actors.empty()) {
+        } else if (recoveryIntentSeen || recoveryIntent || recoveryMarker ||
+            recoveryActorSeen || recoveryFaceRead || recoveryTintRead || !recovery.actors.empty()) {
             bcn::removal::MarkRecoveryJournalInvalid();
         }
         SKSE::log::info("Body Change NG loaded {} actor registry entries from the current save",
