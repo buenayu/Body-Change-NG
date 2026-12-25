@@ -272,16 +272,24 @@ namespace
             if (!decoded) continue;
             loaded.push_back(std::move(*decoded));
         }
-        for (auto& state : loaded) bcn::ActorRegistry::Get().RestoreSerialized(std::move(state));
+        if (recoveryStates) {
+            recoveryStates->insert(recoveryStates->end(),
+                std::make_move_iterator(loaded.begin()), std::make_move_iterator(loaded.end()));
+        } else {
+            for (auto& state : loaded) bcn::ActorRegistry::Get().RestoreSerialized(std::move(state));
+        }
     }
 
-    void LoadTintRecord(SKSE::SerializationInterface* input, const std::uint32_t version)
+    void LoadTintRecord(SKSE::SerializationInterface* input, const std::uint32_t version,
+        bcn::player_tint::PersistedState* recoveryTint = nullptr)
     {
         auto state = bcn::player_tint::ReadState(version,
             [input](auto& value) { return ReadValue(input, value); },
             [input](std::string& value) { return ReadString(input, value); });
-        if (state) bcn::player_tint::RestorePersistedState(std::move(*state));
-        else SKSE::log::warn("BCNG rejected a malformed player tint record");
+        if (state) {
+            if (recoveryTint) *recoveryTint = std::move(*state);
+            else bcn::player_tint::RestorePersistedState(std::move(*state));
+        } else SKSE::log::warn("BCNG rejected a malformed player tint record");
     }
 
     void LoadState(SKSE::SerializationInterface* input)
