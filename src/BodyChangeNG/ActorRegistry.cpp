@@ -389,7 +389,7 @@ namespace
             }
         } else if (recoveryIntent || recoveryMarker || recoveryActorSeen ||
             recoveryFaceRead || recoveryTintRead || !recovery.actors.empty()) {
-            SKSE::log::error("BCNG ignored an incomplete removal recovery journal");
+            bcn::removal::MarkRecoveryJournalInvalid();
         }
         SKSE::log::info("Body Change NG loaded {} actor registry entries from the current save",
             bcn::ActorRegistry::Get().Size());
