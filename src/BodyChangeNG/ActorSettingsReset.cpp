@@ -150,8 +150,10 @@ namespace bcn::actor_settings_reset
         for (const auto& state : saved) {
             if (state.actorFormID != 0U) actorIds.insert(state.actorFormID);
         }
-        // Face ownership has an independent co-save record, including older saves.
+        // Face and native addon ownership have independent saved/runtime
+        // records, including legacy or partially migrated actor records.
         for (const auto& face : face_skin::SnapshotBaselines()) actorIds.insert(face.actor);
+        for (const auto actor : native_addon::ActorsWithState()) actorIds.insert(actor);
         if (auto* player = RE::PlayerCharacter::GetSingleton()) {
             actorIds.insert(player->GetFormID());
         }
