@@ -12,6 +12,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace bcn::native_addon
@@ -128,12 +129,27 @@ namespace bcn::native_addon
                 });
             });
         }
+        bool Forget(const BaselineIdentity& identity)
+        {
+            std::scoped_lock lock(mutex_);
+            return values_.erase(identity) != 0;
+        }
         void Forget(std::uint32_t actor)
         {
             std::scoped_lock lock(mutex_);
             std::erase_if(values_, [actor](const auto& item) {
                 return item.first.actor == actor;
             });
+        }
+        [[nodiscard]] std::vector<std::pair<BaselineIdentity, Paths>> Snapshot() const
+        {
+            std::scoped_lock lock(mutex_);
+            std::vector<std::pair<BaselineIdentity, Paths>> result;
+            result.reserve(values_.size());
+            for (const auto& [identity, paths] : values_) {
+                result.emplace_back(identity, paths);
+            }
+            return result;
         }
         [[nodiscard]] bool Empty() const
         {
